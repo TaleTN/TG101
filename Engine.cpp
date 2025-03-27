@@ -1,4 +1,4 @@
-// Copyright (C) 2022-2024 Theo Niessink <theo@taletn.com>
+// Copyright (C) 2022-2025 Theo Niessink <theo@taletn.com>
 // This work is free. You can redistribute it and/or modify it under the
 // terms of the Do What The Fuck You Want To Public License, Version 2,
 // as published by Sam Hocevar. See http://www.wtfpl.net/ for more details.
@@ -202,6 +202,40 @@ static int MoveToBack(unsigned char* const list, size_t idx, size_t num)
 	return c;
 }
 
+static void RemoveFromFront(unsigned char* const list, size_t idx, size_t num)
+{
+	assert(idx <= num /* && num >= 0 */ && num < 8);
+
+	num -= idx;
+
+	if (num & 4)
+	{
+		num &= 3;
+
+		unsigned int dword;
+		memcpy(&dword, &list[idx + 1], 4);
+		memcpy(&list[idx], &dword, 4);
+
+		idx += 4;
+	}
+
+	if (num & 2)
+	{
+		num &= 1;
+
+		unsigned short word;
+		memcpy(&word, &list[idx + 1], 2);
+		memcpy(&list[idx], &word, 2);
+
+		idx += 2;
+	}
+
+	if (num /* & 1 */)
+	{
+		list[idx] = list[idx + 1];
+	}
+}
+
 static int MultiplyLevel(const int a, const int b)
 {
 	assert(a >= 0 && a <= 127);
@@ -246,7 +280,7 @@ template <class T> inline bool Engine::IntOsc<T>::IncPhase()
 
 inline int Engine::WaveData::GetPartNo(const int flags) const
 {
-	assert(flags == (flags & kFlagHold1));
+	assert(flags == (flags & (kFlagLegato | kFlagHold1)));
 	return (flags | 15) & mPartNo;
 }
 
@@ -682,10 +716,12 @@ void Engine::KeyOn(WaveGen* const waveGen, WaveData* const waveData)
 
 	if (partNo != kPartDrums)
 	{
+		const int legato = waveData->mPartNo & kFlagLegato;
+
 		const int note = waveData->mNote, velocity = waveData->mVelocity;
 		const VoiceElement* const element = waveData->GetElement();
 
-		AttackPitchEG(waveData, note, velocity, element);
+		if (!legato) AttackPitchEG(waveData, note, velocity, element);
 
 		const MultiPart* const multiPart = &mMultiPart[partNo];
 
@@ -907,7 +943,107 @@ void Engine::PolyNoteOff(const int partNo, const int note)
 
 void Engine::MonoNoteOff(const int partNo, const int note)
 {
-	PolyNoteOff(partNo, note);
+	assert(partNo >= 1 && partNo < kNumParts);
+	assert(note >= 0 && note <= 127);
+
+	MonoData* const monoData = &mMonoData[(unsigned int)partNo];
+	int num = monoData->mNumNotes;
+
+	int maxNote = -1, idx;
+	bool active = false;
+
+	for (int i = 0; i < num; ++i)
+	{
+		const int c = monoData->mNoteList[i];
+
+		if (c == note)
+		{
+			monoData->mNumNotes = --num;
+
+			if (i < num)
+			{
+				RemoveFromFront(monoData->mNoteList, i, num);
+				return;
+			}
+
+			active = true;
+			break;
+		}
+		else if (c > maxNote)
+		{
+			maxNote = c;
+			idx = i;
+		}
+	}
+
+	if (!active) return;
+
+	PartData* const partData = &mPartData[(unsigned int)partNo];
+
+	if (num)
+	{
+		const int mode = partData->mVoice->GetVoiceMode();
+		const int voiceIdx = partData->mVoiceIdx;
+
+		if (monoData->mVoiceIdx != voiceIdx)
+		{
+			partData->mFlags |= kFlagVelocity;
+			monoData->mVoiceIdx = voiceIdx;
+		}
+
+		// monoData->mNote = maxNote;
+		const int velocity = monoData->mVelocity;
+
+		signed char elem[2];
+		memcpy(elem, monoData->mAlloc, 2);
+
+		int skip = -1;
+
+		for (int i = 0; i <= kVoiceModeDual; ++i)
+		{
+			const int reuse = elem[i];
+			const int alloc = i <= mode ? ElementNoteOn(partNo, maxNote, velocity, i, skip, reuse) : -1;
+			elem[i] = skip = alloc;
+
+			if (alloc < 0 && reuse >= 0)
+			{
+				const unsigned int j = reuse;
+				mWaveGen[j].KeyOff(mSamplePeriod);
+
+				mNoteOnCounter[j] = 0;
+				mWaveData[j].mNote = 0x80;
+			}
+		}
+
+		memcpy(monoData->mAlloc, elem, 2);
+
+		RemoveFromFront(monoData->mNoteList, idx, --num);
+		monoData->mNoteList[num] = maxNote;
+	}
+	else // if (!num)
+	{
+		const int hold = partData->mFlags & kFlagHold1;
+
+		signed char elem[2];
+		memcpy(elem, monoData->mAlloc, 2);
+
+		for (int i = 0; i <= kVoiceModeDual; ++i)
+		{
+			const int alloc = elem[i];
+			if (alloc < 0) continue;
+
+			if (hold)
+			{
+				mWaveData[(unsigned int)alloc].mPartNo |= kFlagHold1;
+				continue;
+			}
+
+			elem[i] = (signed char)0xFF;
+			ElementNoteOff(alloc);
+		}
+
+		memcpy(monoData->mAlloc, elem, 2);
+	}
 }
 
 int Engine::ElementNoteOff(const int alloc)
@@ -1010,10 +1146,84 @@ void Engine::PolyNoteOn(const int partNo, const int note, const int velocity)
 
 void Engine::MonoNoteOn(const int partNo, const int note, const int velocity)
 {
-	PolyNoteOn(partNo, note, velocity);
+	assert(partNo >= 1 && partNo < kNumParts);
+
+	PartData* const partData = &mPartData[(unsigned int)partNo];
+
+	const int flags = partData->mFlags;
+	if (flags & kFlagHold1) Hold1NotesOff(partNo);
+
+	const int mode = partData->mVoice->GetVoiceMode();
+	const int voiceIdx = partData->mVoiceIdx;
+
+	MonoData* const monoData = &mMonoData[(unsigned int)partNo];
+	int num = monoData->mNumNotes;
+
+	if (monoData->mVoiceIdx != voiceIdx)
+	{
+		partData->mFlags = flags | kFlagVelocity;
+		monoData->mVoiceIdx = voiceIdx;
+	}
+
+	// monoData->mNote = note;
+	monoData->mVelocity = velocity;
+
+	signed char elem[2];
+	memcpy(elem, monoData->mAlloc, 2);
+
+	int skip = -1;
+
+	for (int i = 0; i <= kVoiceModeDual; ++i)
+	{
+		const int reuse = elem[i];
+		const int alloc = i <= mode ? ElementNoteOn(partNo, note, velocity, i, skip, reuse) : -1;
+		elem[i] = skip = alloc;
+
+		if (alloc < 0 && reuse >= 0)
+		{
+			const unsigned int j = reuse;
+			mWaveGen[j].KeyOff(mSamplePeriod);
+
+			mNoteOnCounter[j] = 0;
+			mWaveData[j].mNote = 0x80;
+		}
+	}
+
+	memcpy(monoData->mAlloc, elem, 2);
+
+	if (num)
+	{
+		int minNote = 128, idx;
+		bool found = false;
+
+		for (int i = 0; i < num; ++i)
+		{
+			const int c = monoData->mNoteList[i];
+
+			if (c == note)
+			{
+				idx = i;
+				found = true;
+				break;
+			}
+			else if (c < minNote)
+			{
+				minNote = c;
+				idx = i;
+			}
+		}
+
+		if (found || !(num < kMaxNumMono))
+		{
+			RemoveFromFront(monoData->mNoteList, idx, --num);
+		}
+	}
+
+	monoData->mNumNotes = num + 1;
+	monoData->mNoteList[num] = note;
 }
 
-int Engine::ElementNoteOn(const int partNo, const int note, int velocity, const int elem, const int skip)
+int Engine::ElementNoteOn(const int partNo, const int note, int velocity, const int elem, const int skip, const int reuse)
 {
 	assert(partNo >= 1 && partNo < kNumParts);
 	assert(note >= 0 && note <= 127);
@@ -1041,17 +1251,30 @@ int Engine::ElementNoteOn(const int partNo, const int note, int velocity, const 
 	coarse -= sampleSet->GetPitchCoarse();
 	fine += sampleSet->GetPitchFine();
 
-	const int alloc = MoveToBack(mAllocList, AllocVoice(skip), kMaxNumPoly);
-	FastRelease(&mWaveGen[alloc]);
+	const int flags = partData->mFlags;
+	partData->mFlags = flags & ~kFlagVelocity;
+
+	int legato = 0, alloc = reuse;
+
+	if (reuse < 0)
+		alloc = MoveToBack(mAllocList, AllocVoice(skip), kMaxNumPoly);
+	else
+		legato = flags & kFlagPortamento ? kFlagLegato : 0;
+
+	if (!legato) FastRelease(&mWaveGen[alloc]);
 
 	mNoteOnCounter[alloc] = 3;
 	mNoteOffCounter[alloc] = 0;
 
 	WaveData* const waveData = &mWaveData[alloc];
 
-	waveData->mPartNo = partNo;
+	waveData->mPartNo = legato | partNo;
 	waveData->mNote = note;
-	waveData->mVelocity = velocity;
+
+	if (!legato || (flags & kFlagVelocity))
+		waveData->mVelocity = velocity;
+	else
+		velocity = waveData->mVelocity;
 
 	const int mode = voice->GetVoiceMode();
 	waveData->mElem = (mode << 1) | elem;
@@ -1064,9 +1287,7 @@ int Engine::ElementNoteOn(const int partNo, const int note, int velocity, const 
 	const int release = sampleSet->GetEGReleaseRate();
 	waveData->mEGRate = attack | release;
 
-	const int flags = partData->mFlags;
 	int portaTime = partData->mPortaTime;
-
 	int portaPitch = partData->mPortaNote - note;
 	if (elem == mode) partData->mPortaNote = note;
 
@@ -1633,16 +1854,19 @@ void Engine::SetHold1(const int midiCh, const int value)
 		else
 		{
 			partData->mFlags &= ~kFlagHold1;
-			Hold1NotesOff(partNo);
+
+			const int n = Hold1NotesOff(partNo);
+			if (n) memset(mMonoData[partNo].mAlloc, 0xFF, 2);
 		}
 	}
 }
 
-void Engine::Hold1NotesOff(const int partNo)
+int Engine::Hold1NotesOff(const int partNo)
 {
 	assert(partNo >= 1 && partNo < kNumParts);
 
 	const int hold = partNo | kFlagHold1;
+	int n = 0;
 
 	for (int i = 0; i < kMaxNumPoly; ++i)
 	{
@@ -1655,7 +1879,11 @@ void Engine::Hold1NotesOff(const int partNo)
 
 		mNoteOnCounter[i] = 0;
 		waveData->mNote = 0x80;
+
+		n++;
 	}
+
+	return n;
 }
 
 void Engine::SetPortamento(const int midiCh, const int value)
@@ -2075,6 +2303,7 @@ void Engine::AllNotesOff(const int midiCh, const int value)
 		if (partNo == kPartDrums) continue;
 
 		const int hold = mPartData[partNo].mFlags & kFlagHold1;
+		int n = 0;
 
 		for (int i = 0; i < kMaxNumPoly; ++i)
 		{
@@ -2091,7 +2320,16 @@ void Engine::AllNotesOff(const int midiCh, const int value)
 
 			mNoteOnCounter[i] = 0;
 			waveData->mNote = 0x80;
+
+			n++;
 		}
+
+		if (!n) continue;
+
+		MonoData* const monoData = &mMonoData[partNo];
+
+		monoData->mNumNotes = 0;
+		memset(monoData->mAlloc, 0xFF, 2);
 	}
 }
 
@@ -2114,8 +2352,12 @@ void Engine::MonoModeOn(const int midiCh, const int value, const bool paramChang
 		if (partNo == kPartDrums) continue;
 
 		PartSoundOff(partNo);
-		mMultiPart[partNo].SetPolyMode(false);
+		MonoData* const monoData = &mMonoData[partNo];
 
+		monoData->mNumNotes = 0;
+		memset(monoData->mAlloc, 0xFF, 2);
+
+		mMultiPart[partNo].SetPolyMode(false);
 		change = paramChange;
 	}
 
@@ -2146,8 +2388,12 @@ void Engine::PolyModeOn(const int midiCh, const int value, const bool paramChang
 		if (partNo == kPartDrums) continue;
 
 		PartSoundOff(partNo);
-		mMultiPart[partNo].SetPolyMode(true);
+		/* MonoData* const monoData = &mMonoData[partNo];
 
+		monoData->mNumMono = 0;
+		memset(monoData->mMonoAlloc, 0xFF, 2); */
+
+		mMultiPart[partNo].SetPolyMode(true);
 		change = paramChange;
 	}
 
@@ -2233,8 +2479,9 @@ const char* Engine::LoadProgram(const int partNo, const int prog, int* const pBa
 			}
 
 			partData->mVoice = voice;
-			multiPart->SetProgram(prog);
+			partData->mVoiceIdx = voiceIdx;
 
+			multiPart->SetProgram(prog);
 			name = voice->GetName();
 		}
 	}
@@ -2251,8 +2498,9 @@ const char* Engine::LoadProgram(const int partNo, const int prog, int* const pBa
 			LoadDrumKit(drumKitIdx, drumKit);
 
 			partData->mDrumKit = drumKit;
-			multiPart->SetProgram(prog);
+			// partData->mVoiceIdx = drumKitIdx;
 
+			multiPart->SetProgram(prog);
 			name = mFirmware.LookupDrumKitName(drumKitIdx, prog);
 		}
 	}
@@ -2671,6 +2919,15 @@ void Engine::ResetPartData(const bool paramChange)
 		partData->mPortaNote = kNoteMiddleC;
 	}
 
+	for (int i = 0; i < kNumParts; ++i)
+	{
+		MonoData* const monoData = &mMonoData[i];
+
+		monoData->mNumNotes = 0;
+		monoData->mVoiceIdx = 0xFF;
+		memset(monoData->mAlloc, 0xFF, 2);
+	}
+
 	for (int i = 0; i < kNumMidiChannels; ++i)
 	{
 		unsigned char* const partList = mPartList[i];
@@ -2725,6 +2982,7 @@ void Engine::LoadDefaultPrograms(const bool paramChange)
 	const DrumKit* const drumKit = mFirmware.GetDrumKit(drumKitIdx);
 
 	mPartData[kPartDrums].mDrumKit = drumKit;
+	// mPartData[kPartDrums].mVoiceIdx = drumKitIdx;
 
 	static const int bank = kVoiceBankGeneralMidi, prog = kProgramGrandPno;
 	const int voiceIdx = mFirmware.GetVoiceBank(bank)->GetVoiceIdx(prog);
@@ -2734,6 +2992,7 @@ void Engine::LoadDefaultPrograms(const bool paramChange)
 	for (int i = 1; i < kNumParts; ++i)
 	{
 		mPartData[i].mVoice = defaultVoice;
+		mPartData[i].mVoiceIdx = voiceIdx;
 	}
 
 	LoadDrumKit(drumKitIdx, drumKit);
@@ -3312,8 +3571,18 @@ void Engine::UpdatePartList()
 void Engine::SetPartPolyMode(const int partNo, const bool mode)
 {
 	assert(GetStatus() == true);
+	assert(partNo >= 0 && partNo < kNumParts);
 
 	PartSoundOff(partNo);
+
+	if (!mode)
+	{
+		MonoData* const monoData = &mMonoData[(unsigned int)partNo];
+
+		monoData->mNumNotes = 0;
+		memset(monoData->mAlloc, 0xFF, 2);
+	}
+
 	GetMultiPart(partNo)->SetPolyMode(mode);
 }
 

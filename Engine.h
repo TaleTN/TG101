@@ -1,4 +1,4 @@
-// Copyright (C) 2022-2024 Theo Niessink <theo@taletn.com>
+// Copyright (C) 2022-2025 Theo Niessink <theo@taletn.com>
 // This work is free. You can redistribute it and/or modify it under the
 // terms of the Do What The Fuck You Want To Public License, Version 2,
 // as published by Sam Hocevar. See http://www.wtfpl.net/ for more details.
@@ -330,6 +330,7 @@ private:
 
 	enum EPartNoFlags
 	{
+		kFlagLegato = 64,
 		kFlagHold1 = 128
 	};
 
@@ -382,6 +383,7 @@ private:
 
 	enum EPartDataFlags
 	{
+		kFlagVelocity = 32,
 		kFlagPortamento = 64/*,
 		kFlagHold1 = 128 */
 	};
@@ -404,7 +406,15 @@ private:
 		unsigned char mRegParamMSB, mRegParamLSB;
 		unsigned char mFineTuneMSB, mFineTuneLSB;
 
-		unsigned char mPortaNote;
+		unsigned char mPortaNote, mVoiceIdx;
+	};
+
+	struct MonoData
+	{
+		unsigned char mNumNotes, mVoiceIdx, mNote, mVelocity;
+
+		signed char mAlloc[2];
+		unsigned char mNoteList[kMaxNumMono];
 	};
 
 	enum ESysExState
@@ -474,7 +484,7 @@ private:
 	void PolyNoteOn(int partNo, int note, int velocity);
 	void MonoNoteOn(int partNo, int note, int velocity);
 
-	int ElementNoteOn(int partNo, int note, int velocity, int elem, int skip = -1);
+	int ElementNoteOn(int partNo, int note, int velocity, int elem, int skip = -1, int reuse = -1);
 
 	static int ApplyPitchRateScale(int rateScale, int center, int note, int* pFine);
 	const SampleSet* FindSampleSet(int wave, int note) const;
@@ -492,7 +502,7 @@ private:
 	void UpdateTotalLevel(int partNo, int expr, int vol);
 	int GetTotalLevel(int level, int velo, int expr, int vol) const;
 
-	void Hold1NotesOff(int partNo);
+	int Hold1NotesOff(int partNo);
 
 	static int GetDetune(int msb, int lsb);
 	void UpdateDetune(int partNo, int detune);
@@ -547,6 +557,7 @@ private:
 
 	WaveData mWaveData[kMaxNumPoly];
 	PartData mPartData[kNumParts];
+	MonoData mMonoData[kNumParts];
 
 	unsigned char mPartList[kNumMidiChannels][kNumParts + 1];
 	unsigned char mAllocList[kMaxNumPoly];
