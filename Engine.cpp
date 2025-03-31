@@ -3009,6 +3009,27 @@ void Engine::LoadDefaultPrograms(const bool paramChange)
 	memcpy(&mParamChange[8], defaultVoice->GetName(), 8);
 }
 
+void Engine::AllParametersReset(const bool paramChange)
+{
+	assert(GetStatus() == true);
+
+	for (int i = 0; i < kMaxNumPoly; ++i)
+	{
+		FastRelease(&mWaveGen[i]);
+	}
+
+	ResetWaveData();
+	ResetPartData(paramChange);
+
+	mSystem.Init();
+	mMultiCommon.Init();
+
+	ResetMultiPart();
+	ResetVoiceMemory();
+
+	LoadDefaultPrograms(paramChange);
+}
+
 #define ADDR(high, mid, low) (((high) << 14) | ((mid) << 7) | (low))
 
 int Engine::ParseSysExData(int state, int addr, const int data)

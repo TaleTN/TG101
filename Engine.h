@@ -182,7 +182,7 @@ public:
 	bool ProcessSysEx(const void* buf, int size);
 
 	void GeneralMidiModeOn(bool paramChange = false);
-	void AllParametersReset(const bool paramChange = false) {}
+	void AllParametersReset(bool paramChange = false);
 
 	inline System* GetSystem()
 	{
