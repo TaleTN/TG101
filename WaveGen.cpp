@@ -1,4 +1,4 @@
-// Copyright (C) 2022-2024 Theo Niessink <theo@taletn.com>
+// Copyright (C) 2022-2025 Theo Niessink <theo@taletn.com>
 // This work is free. You can redistribute it and/or modify it under the
 // terms of the Do What The Fuck You Want To Public License, Version 2,
 // as published by Sam Hocevar. See http://www.wtfpl.net/ for more details.
@@ -179,6 +179,19 @@ const float WaveGen::mPanGainTbl[8] =
 	0.1875f, //  -15
 	0.125f,  //  -18
 	0.0f     // -inf
+};
+
+const float WaveGen::mReverbDepthTbl[9] =
+{
+	0.0f,     // 0: min
+	0.09375f, // 1
+	0.125f,   // 2
+	0.1875f,  // 3
+	0.25f,    // 4
+	0.375f,   // 5
+	0.5f,     // 6
+	0.75f,    // 7
+	1.0f      // 8: max
 };
 
 /* static double AttackRate(const int idx)
@@ -473,6 +486,12 @@ void WaveGen::SetPan(const int pan)
 	mPanR = mPanGainTbl[mix >> 3];
 }
 
+void WaveGen::SetReverbDepth(const int depth)
+{
+	assert(depth >= 0 && depth <= 8);
+	mReverbDepth = mReverbDepthTbl[(unsigned int)depth];
+}
+
 void WaveGen::KeyOn(const double samplePeriod)
 {
 	assert(samplePeriod > 0.0);
@@ -536,7 +555,7 @@ void WaveGen::KeyOff(const double samplePeriod)
 	mEGRate = rate;
 }
 
-void WaveGen::GetSample(float* const stereo, const double samplePeriod)
+float WaveGen::GetSample(float* const stereo, const double samplePeriod)
 {
 	assert(IsActive() == true);
 
@@ -564,6 +583,8 @@ void WaveGen::GetSample(float* const stereo, const double samplePeriod)
 
 	stereo[0] = sample * mPanL;
 	stereo[1] = sample * mPanR;
+
+	return sample * mReverbDepth;
 }
 
 double WaveGen::GetLFOPhase()

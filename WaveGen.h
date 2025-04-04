@@ -1,4 +1,4 @@
-// Copyright (C) 2022-2024 Theo Niessink <theo@taletn.com>
+// Copyright (C) 2022-2025 Theo Niessink <theo@taletn.com>
 // This work is free. You can redistribute it and/or modify it under the
 // terms of the Do What The Fuck You Want To Public License, Version 2,
 // as published by Sam Hocevar. See http://www.wtfpl.net/ for more details.
@@ -59,6 +59,7 @@ public:
 
 	void SetTotalLevel(int level, bool smooth);
 	void SetPan(int pan);
+	void SetReverbDepth(int depth);
 
 	void EnableLFO(const bool enable)
 	{
@@ -73,7 +74,8 @@ public:
 	inline bool IsKeyOn() const { return !!(mFlags & kFlagKeyOn); }
 	inline bool IsActive() const { return !!(mFlags & kFlagActive); }
 
-	void GetSample(float stereo[2], double samplePeriod);
+	// Stores dry output in stereo[], and returns mono reverb send.
+	float GetSample(float stereo[2], double samplePeriod);
 
 private:
 	enum EFlags
@@ -131,6 +133,7 @@ private:
 	double WDL_FIXALIGN mTotalLevel, mLevelDirect;
 
 	float mPanL, mPanR;
+	float mReverbDepth;
 
 	static const double mLFOSpeedTbl[8];
 	static const double mVibratoDepthTbl[8][2];
@@ -138,6 +141,7 @@ private:
 	static const float mEGLevelTbl[18];
 	static const unsigned char mPanMixTbl[16];
 	static const float mPanGainTbl[8];
+	static const float mReverbDepthTbl[9];
 	static const double mAttackRateTbl[57];
 	static const double mDecayRateTbl[57];
 }
