@@ -126,6 +126,12 @@ const unsigned char Engine::mAltGroupTbl[kNumAltGroupTables][kNumDrumNotes] =
 	}
 };
 
+const int Engine::kStateSize =
+	sizeof(System) + sizeof(MultiCommon) +
+	kNumParts * sizeof(MultiPart) +
+	kNumInternalVoices * sizeof(VoiceCommon) +
+	kNumDrumNotes * sizeof(DrumSetup);
+
 static inline void UpdateRand(unsigned char& state)
 {
 	state = state * 179 + 17;
@@ -4133,6 +4139,65 @@ void Engine::SetParamChange(const EParamChange param, const int data)
 
 	mParamChange[0] = param;
 	mParamChange[1] = data;
+}
+
+int Engine::SerializeState(void* const buf, const int bufSize)
+{
+	assert(GetStatus() == true);
+
+	if (bufSize < kStateSize) return 0;
+
+	assert(mDrumSetup[kNumDrumNotes].mBuf - mSystem.mBuf == kStateSize);
+	memcpy(buf, mSystem.mBuf, kStateSize);
+
+	return kStateSize;
+}
+
+int Engine::UnserializeState(const void* const buf, const int bufSize, const bool paramChange)
+{
+	assert(GetStatus() == true);
+
+	if (bufSize < kStateSize) return 0;
+
+	assert(mDrumSetup[kNumDrumNotes].mBuf - mSystem.mBuf == kStateSize);
+	memcpy(mSystem.mBuf, buf, kStateSize);
+
+	for (int i = 0; i < kMaxNumPoly; ++i)
+	{
+		FastRelease(&mWaveGen[i]);
+
+		mNoteOnCounter[i] = 0;
+		mWaveData[i].mNote = 0x80;
+	}
+
+	UpdatePartList();
+
+	const int partNo = paramChange ? 1 : -1;
+
+	for (int i = 0; i < kNumParts; ++i)
+	{
+		MonoData* const monoData = &mMonoData[i];
+
+		monoData->mNumNotes = 0;
+		memset(monoData->mAlloc, 0xFF, 2);
+
+		const int prog = mMultiPart[i].GetProgram();
+		int bank;
+
+		const char* const name = LoadProgram(i, prog, &bank);
+		if (i != partNo) continue;
+
+		static const int mode = kModeGeneralMidi;
+		SetParamChange(kParamUnserializeState, mode);
+
+		mParamChange[2] = partNo;
+		mParamChange[3] = bank;
+		mParamChange[4] = prog;
+
+		memcpy(&mParamChange[8], name, 8);
+	}
+
+	return kStateSize;
 }
 
 } // namespace TG101

@@ -120,6 +120,7 @@ typedef int EParamChange; enum
 	kParamElementPitchEGLevel,
 	kParamElementVelocityCurve,
 
+	kParamUnserializeState,
 	kNumParamChanges
 };
 
@@ -310,6 +311,12 @@ public:
 	// Returns pointer to 16 bytes, where first byte is EParamChange, and
 	// other bytes vary.
 	inline unsigned char* GetParamChange() { return mParamChange; }
+
+	// Returns state size on success, or 0 on failure.
+	int SerializeState(void* buf, int bufSize);
+	int UnserializeState(const void* buf, int bufSize, bool paramChange = false);
+
+	static inline int GetStateSize() { return kStateSize; }
 
 private:
 	static const int kMaxNumPoly = 28;
@@ -583,6 +590,7 @@ private:
 	static const unsigned char mPitchModScheduleTbl[kMaxNumPoly][2];
 	static const unsigned short mPitchLFOSpeedTbl[8];
 	static const unsigned char mAltGroupTbl[kNumAltGroupTables][kNumDrumNotes];
+	static const int kStateSize;
 }
 WDL_FIXALIGN;
 
