@@ -121,6 +121,8 @@ typedef int EParamChange; enum
 	kParamElementVelocityCurve,
 
 	kParamUnserializeState,
+	kParamDiskMusicOn,
+
 	kNumParamChanges
 };
 
@@ -451,6 +453,12 @@ private:
 		kSysExAddrLow,        // aa
 		kSysExData,           // dd ... cc
 		kSysExAllParamsReset, // F7
+
+		/* Disk Music On
+		kSysExMfrID,          // 43
+		kSysExParamChange, */ // 73
+		kSysExClaviModelID,   // 01
+		kSysExDiskMusicOn,    // 14
 
 		// Checksum error
 		kSysExIllegalData = 0x80

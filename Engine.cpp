@@ -2784,6 +2784,7 @@ int Engine::ParseSysExByte(int state, const int byte)
 		}
 
 		// [F0 43] 1n [27 aa aa aa dd ... cc F7]
+		// [F0 43] 73 [01 14 F7]
 		case kSysExParamChange:
 		{
 			state++;
@@ -2792,6 +2793,11 @@ int Engine::ParseSysExByte(int state, const int byte)
 			{
 				const int devNo = mSystem.GetDeviceNo();
 				if (devNo == kDeviceNoAll || (byte & 15) == devNo) break;
+			}
+			else if (byte == 0x73)
+			{
+				state = kSysExClaviModelID;
+				break;
 			}
 
 			state = kSysExStatus;
@@ -2855,6 +2861,30 @@ int Engine::ParseSysExByte(int state, const int byte)
 				state |= kSysExIllegalData;
 			else if (reset)
 				AllParametersReset(true);
+			break;
+		}
+
+		// [F0 43 73] 01 [14 F7]
+		case kSysExClaviModelID:
+		{
+			state++;
+			state = byte == 0x01 ? state : kSysExStatus;
+			break;
+		}
+
+		// [F0 43 73 01] 14 [F7]
+		case kSysExDiskMusicOn:
+		{
+			if (byte == 0x14)
+			{
+				#ifndef NDEBUG
+				SetParamChange(kParamDiskMusicOn, 0xFF);
+				#else
+				mParamChange[0] = kParamDiskMusicOn;
+				#endif
+			}
+
+			state = kSysExStatus;
 			break;
 		}
 
