@@ -1,0 +1,720 @@
+// Copyright (C) 2025 Theo Niessink <theo@taletn.com>
+// This work is free. You can redistribute it and/or modify it under the
+// terms of the Do What The Fuck You Want To Public License, Version 2,
+// as published by Sam Hocevar. See http://www.wtfpl.net/ for more details.
+
+#include "Reverb.h"
+#include "WaveTbl.h"
+
+#include <assert.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace TG101 {
+
+// Delay 1
+const unsigned short Reverb::mMaxDelayTbl[9] =
+{
+	1387,  // mERDelayTbl[6][0]
+	12701, // mERDelayTbl[6][2]
+
+	801,   // mDiffDelayTbl[0][0]
+	547,   // mDiffDelayTbl[0][1]
+	722,   // mDiffDelayTbl[0][2]
+	715,   // mDiffDelayTbl[0][3]
+
+	4125,  // mCombDelayTbl[0][0][0]
+	3728,  // mCombDelayTbl[0][1][0]
+	3192   // mCombDelayTbl[0][2][0]
+};
+
+const unsigned short Reverb::mERDelayTbl[8][3] =
+{
+	// ER delay   Tap 1  Tap 2
+	{ 4521,       3969,  4455  }, // Hall 1
+	{ 7167,       6615,  7101  }, // Hall 2
+	{ 1875,       1323,  1809  }, // Room 1
+	{ 993,        441,   927   }, // Room 2
+	{ 666,        396,   617   }, // Plate 1
+	{ 2916,       2646,  2867  }, // Plate 2
+
+	// Pre-delay  Tap L  Tap R
+	{ 1387,       9570,  12701 }, // Delay 1
+	{ 1387,       6703,  2601  }  // Delay 2
+};
+
+const float Reverb::mERGainTbl[6][4] =
+{
+	// Tap 1 (L)     Tap 1 (R)      Tap 2 (L)       Tap 2 (R)
+	{ 0.0609845604f, 0.0571013689f, 0.0604330244f,  0.0711518365f  }, // Hall 1
+	{ 0.0430561515f, 0.0456700458f, 0.0733217065f,  0.0669443070f  }, // Hall 2
+	{ 0.0179261412f, 0.0174115963f, 0.0595281537f,  0.0580811768f  }, // Room 1
+	{ 0.0f,          0.0f,          0.0133473830f,  0.0165906156f  }, // Room 2
+	{ 0.0f,          0.0f,          0.00387698651f, 0.00452362829f }, // Plate 1
+	{ 0.0722843824f, 0.0676483479f, 0.0751871728f,  0.0823163424f  }  // Plate 2
+};
+
+const float Reverb::mDelayFeedbackTbl[2][4] =
+{
+	// Feedback (L)  Feedback (R)  Pre-delay
+	{ 0.3671875f,    0.375f,       0.0f,  1.0f   }, // Delay 1
+	{ 0.3359375f,    0.3359375f,   0.25f, 0.125f }  // Delay 2
+};
+
+const unsigned short Reverb::mDiffDelayTbl[3][4] =
+{
+	// Input     Output
+	{ 801, 547,  722, 715 }, // Hall
+	{ 772, 539,  722, 715 }, // Room
+	{ 629, 678,  371, 386 }  // Plate
+};
+
+const float Reverb::mDiffCoeffTbl[2][3] =
+{
+	// Input                      Output
+	{ 0.692871094f, 0.722900391f, 0.696777344f }, // Hall/Room
+	{ 0.699951172f, 0.699951172f, 0.699951172f }  // Plate
+};
+
+/* static double CombDamp(const int type)
+{
+	assert(type >= 0 && type <= 5);
+
+	const double b0 = (double)((32768 - mDampCoeffTbl[type]) >> 8) / 128.0;
+	return log(b0);
+} */
+
+const double Reverb::mCombDampTbl[6] =
+{
+	-1.7165360479904675, // Hall 1
+	-2.6548056865833978, // Hall 2
+	-1.5198257537444132, // Room 1
+	-1.0018826622095586, // Room 2
+	-1.5198257537444132, // Plate 1
+	-1.9616585060234525  // Plate 2
+};
+
+const unsigned short Reverb::mCombDelayTbl[3][4][3] =
+{
+	// Hall
+	{
+		// Delay  Tap L  Tap R
+		{ 4125,   2451,  2387 },
+		{ 3728,   1735,  1799 },
+		{ 3192,   1243,  1346 },
+		{ 2530,   839,   876, }
+	},
+
+	// Room
+	{
+		{ 2647,  2338,  2341 },
+		{ 2235,  2015,  1940 },
+		{ 1910,  1646,  1740 },
+		{ 1658,  1054,  1055 }
+	},
+
+	// Plate
+	{
+		{ 1968,  1157,  1198 },
+		{ 1658,  986,   921  },
+		{ 1207,  697,   740  },
+		{ 1079,  391,   592, }
+	}
+};
+
+const unsigned short Reverb::mDampCoeffTbl[6] =
+{
+	26809, // Hall 1
+	30371, // Hall 2
+	25595, // Room 1
+	20510, // Room 2
+	25595, // Plate 1
+	28008  // Plate 2
+};
+
+/* static double CombFeedback(const int type)
+{
+	assert(type >= 0 && type <= 5);
+
+	const double a1 = 1.0 - (double)((32768 - mDampCoeffTbl[type]) >> 8) / 128.0;
+	return 1.0 / (a1 * 64.0);
+} */
+
+const float Reverb::mCombFeedbackTbl[6] =
+{
+	0.0190476190f, // Hall 1
+	0.0168067227f, // Hall 2
+	0.02f,         // Room 1
+	0.0246913580f, // Room 2
+	0.02f,         // Plate 1
+	0.0181818182f  // Plate 2
+};
+
+const float Reverb::mDelayMixTbl[2][4] =
+{
+	// Delay (L)     Delay (R)      Reverb (L)    Reverb (R)
+	{ 0.131930438f,  0.133349371f,  0.368409525f, 0.372371828f }, // Delay 1
+	{ 0.0335648728f, 0.0287790795f, 1.0f,         1.0f         }  // Delay 2
+};
+
+const unsigned char Reverb::mOutputLevelTbl[13] =
+{
+	10,  // -6 dB
+	12,  // -5
+	13,  // -4
+	14,  // -3
+	16,  // -2
+	18,  // -1
+
+	64,  //  0 dB
+	71,  // +1
+	80,  // +2
+	90,  // +3
+	101, // +4
+	113, // +5
+	127  // +6
+};
+
+static int DelayLength(int len, const double ratio)
+{
+	len = (int)((double)len * ratio + 0.5);
+	return wdl_max(len, 1);
+}
+
+Reverb::Reverb()
+{
+	mReverbType = -1;
+
+	mBufSize = 0;
+	mBuf = NULL;
+
+	mOutputLevel = 0.0f;
+}
+
+Reverb::~Reverb()
+{
+	free(mBuf);
+}
+
+void Reverb::SetSampleRate(const double sampleRate)
+{
+	mReverbType = -1;
+
+	const double ratio = sampleRate / WaveTbl::GetNativeSampleRate();
+	mSampleRatio = ratio;
+
+	int size = DelayLength(4, ratio);
+	mLatency.mLen = size;
+
+	for (int i = 0; i < 9; ++i)
+	{
+		size += DelayLength(mMaxDelayTbl[i], ratio);
+	}
+
+	free(mBuf);
+	mBuf = (float*)malloc((unsigned int)size * sizeof(float));
+}
+
+void Reverb::SetReverbType(const EReverbType type)
+{
+	assert(type >= kReverbHall1 && type <= kReverbDelay2);
+
+	if (!mBuf) return;
+	mReverbType = type;
+
+	mLatency.mIdx = 0;
+	int size = mLatency.mLen;
+
+	const double ratio = mSampleRatio;
+
+	const unsigned short* const delay = mERDelayTbl[(unsigned int)type];
+	int len[3];
+
+	for (int i = 0; i < 3; ++i)
+	{
+		len[i] = DelayLength(delay[i], ratio);
+	}
+
+	mDelay.mIdx = 0;
+	size += len[0];
+
+	if (type < kReverbDelay1)
+	{
+		mDelay.mLen = len[0];
+
+		mDelayTap[0] = len[1];
+		mDelayTap[1] = len[2];
+	}
+	else
+	{
+		size += mDelay.mLen = wdl_max(len[1], len[2]);
+
+		mDelayTap[0] = len[1];
+		mDelayTap[1] = len[2];
+
+		mPreDelay.mIdx = 0;
+		mPreDelay.mLen = len[0];
+	}
+
+	size += SetDiffuserType(type, ratio);
+	size += SetCombFilterType(type, ratio);
+
+	mBufSize = size;
+	memset(mBuf, 0, (unsigned int)size * sizeof(float));
+}
+
+int Reverb::SetDiffuserType(int type, const double ratio)
+{
+	assert(type >= kReverbHall1 && type <= kReverbDelay2);
+
+	type = type < kReverbDelay1 ? type : kReverbHall1;
+	const unsigned short* delay = mDiffDelayTbl[(unsigned int)type >> 1];
+
+	DelayLine* diff = mInputDiff;
+	int size = 0;
+
+	for (int i = 0; i < 2; ++i)
+	{
+		for (int j = 0; j < 2; ++j)
+		{
+			diff[j].mIdx = 0;
+			size += diff[j].mLen = DelayLength(delay[j], ratio);
+		}
+
+		delay += 2;
+		diff = mOutputDiff;
+	}
+
+	return size;
+}
+
+int Reverb::SetCombFilterType(int type, const double ratio)
+{
+	assert(type >= kReverbHall1 && type <= kReverbDelay2);
+
+	const int n = type < kReverbDelay1 ? 4 : 3;
+	type = type < kReverbDelay1 ? type : kReverbHall1;
+
+	mHighDamp = 1.0 - exp(mCombDampTbl[(unsigned int)type] / ratio);
+	int size = 0;
+
+	for (int i = 0; i < n; ++i)
+	{
+		const unsigned short* const delay = mCombDelayTbl[(unsigned int)type >> 1][i];
+		int len[3];
+
+		for (int j = 0; j < 3; ++j)
+		{
+			len[j] = DelayLength(delay[j], ratio);
+		}
+
+		mComb[i].mDelay.mIdx = 0;
+		size += mComb[i].mDelay.mLen = len[0];
+
+		mComb[i].mTap[0] = len[1];
+		mComb[i].mTap[1] = len[2];
+
+		#ifndef NDEBUG
+		mComb[i].mGain = mComb[i].mFeedback = 0.0f;
+		#endif
+
+		memset(mComb[i].mState, 0, sizeof(CombFilter::mState));
+	}
+
+	return size;
+}
+
+void Reverb::SetReverbFeedback(const unsigned short coeff[4][2], const int num)
+{
+	assert(/* num >= 3 && */ num <= 4);
+
+	unsigned int type = mReverbType;
+	type = type < kReverbDelay1 ? type : kReverbHall1;
+
+	const int mul = mDampCoeffTbl[type];
+	const float div = mCombFeedbackTbl[type];
+
+	for (int i = 0; i < num; ++i)
+	{
+		int feedback = coeff[i][0];
+		int gain = coeff[i][1];
+
+		assert(feedback >= 3 && feedback <= 4095);
+		assert(gain >= 89 && gain <= 4096);
+
+		feedback = (unsigned int)(feedback * mul) >> 21;
+
+		gain = (unsigned int)gain >> 6;
+		gain = wdl_max(gain, 3);
+
+		mComb[i].mFeedback = (float)feedback * div;
+		mComb[i].mGain = (float)gain * 0.00390625f; // 1/256
+	}
+}
+
+void Reverb::SetOutputLevel(int level)
+{
+	assert(level >= 24 && level <= 70);
+
+	unsigned int idx;
+	int scale;
+
+	if (level < 64)
+	{
+		level -= 24;
+
+		scale = (unsigned int)level / 6;
+		idx = (unsigned int)level % 6;
+	}
+	else
+	{
+		level -= 64;
+
+		scale = 4;
+		idx = level + 6;
+	}
+
+	level = mOutputLevelTbl[idx] << scale;
+	mOutputLevel = (float)level * 0.0009765625f; // 1/1024
+}
+
+void Reverb::Reset()
+{
+	const int type = mReverbType;
+	const unsigned int size = mBufSize;
+
+	mLatency.mIdx = 0;
+	mDelay.mIdx = 0;
+	mPreDelay.mIdx = 0;
+
+	mInputDiff[0].mIdx = 0;
+	mInputDiff[1].mIdx = 0;
+
+	for (int i = 0; i < 4; ++i)
+	{
+		mComb[i].mDelay.mIdx = 0;
+		memset(mComb[i].mState, 0, sizeof(CombFilter::mState));
+	}
+
+	mOutputDiff[0].mIdx = 0;
+	mOutputDiff[1].mIdx = 0;
+
+	if (type >= 0) memset(mBuf, 0, size * sizeof(float));
+}
+
+void Reverb::Process(float input, float* const output)
+{
+	const int type = mReverbType;
+	float* buf = mBuf;
+
+	if (type >= 0)
+	{
+		buf = ProcessDelayLine(input, &input, &mLatency, buf);
+
+		float reverb[2];
+
+		if (type < kReverbDelay1)
+			buf = ProcessReverb(input, reverb, type, buf);
+		else
+			buf = ProcessDelay(input, reverb, type, buf);
+
+		assert(buf == mBuf + mBufSize);
+
+		const float level = mOutputLevel;
+
+		reverb[0] *= level;
+		reverb[1] *= level;
+
+		output[0] = reverb[0];
+		output[1] = reverb[1];
+	}
+	else
+	{
+		memset(output, 0, 2 * sizeof(float));
+	}
+}
+
+float* Reverb::ProcessDelayLine(const float input, float* const output, DelayLine* const delay, float* const buf)
+{
+	unsigned int idx = delay->mIdx;
+	const unsigned int len = delay->mLen;
+
+	*output = buf[idx];
+	buf[idx] = input;
+
+	delay->mIdx = ++idx < len ? idx : 0;
+
+	return buf + len;
+}
+
+float* Reverb::ProcessReverb(float input, float* const output, const int type, float* buf)
+{
+	float delay[3];
+	buf = ProcessEarlyReflect(input, delay, type, buf);
+
+	const float* const inCoeff = mDiffCoeffTbl[!!(type & 4)];
+	input = delay[2]; // Pre-delay
+
+	for (int i = 0; i < 2; ++i)
+	{
+		buf = ProcessDiffuser(input, &input, &mInputDiff[i], buf, inCoeff[i]);
+	}
+
+	const double damp = mHighDamp;
+	float reverb[2] = { 0.0f, 0.0f };
+
+	for (int i = 0; i < 4; ++i)
+	{
+		buf = ProcessCombFilter(input, reverb, &mComb[i], buf, damp);
+	}
+
+	const float outCoeff = inCoeff[2];
+
+	for (int i = 0; i < 2; ++i)
+	{
+		buf = ProcessDiffuser(reverb[i], &reverb[i], &mOutputDiff[i], buf, outCoeff);
+	}
+
+	reverb[0] += delay[0];
+	reverb[1] += delay[1];
+
+	output[0] = reverb[0];
+	output[1] = reverb[1];
+
+	return buf;
+}
+
+float* Reverb::ProcessDelay(float input, float* const output, const int type, float* buf)
+{
+	const float* const feedback = mDelayFeedbackTbl[type & 1];
+
+	float delay[4];
+	buf = ProcessDelayFeedback(input, delay, feedback, buf);
+
+	float preDelay = (delay[0] + delay[1]) * feedback[2] + input * feedback[3];
+	buf = ProcessDelayLine(preDelay, &preDelay, &mPreDelay, buf);
+
+	const float* const inCoeff = mDiffCoeffTbl[0];
+	input = preDelay;
+
+	for (int i = 0; i < 2; ++i)
+	{
+		buf = ProcessDiffuser(input, &input, &mInputDiff[i], buf, inCoeff[i]);
+	}
+
+	const double damp = mHighDamp;
+	delay[3] = delay[2] = 0.0f;
+
+	float* const reverb = &delay[2];
+
+	for (int i = 0; i < 3; ++i)
+	{
+		buf = ProcessCombFilter(input, reverb, &mComb[i], buf, damp);
+	}
+
+	const float outCoeff = inCoeff[2];
+
+	for (int i = 0; i < 2; ++i)
+	{
+		buf = ProcessDiffuser(reverb[i], &reverb[i], &mOutputDiff[i], buf, outCoeff);
+	}
+
+	const float* const mix = mDelayMixTbl[type & 1];
+
+	for (int i = 0; i < 4; ++i)
+	{
+		delay[i] *= mix[i];
+	}
+
+	delay[0] += delay[2];
+	delay[1] += delay[3];
+
+	output[0] = delay[0];
+	output[1] = delay[1];
+
+	return buf;
+}
+
+float* Reverb::ProcessEarlyReflect(const float input, float* const output, const int type, float* const buf)
+{
+	assert(type >= kReverbHall1 && type <= kReverbPlate2);
+
+	unsigned int idx = mDelay.mIdx;
+	const unsigned int len = mDelay.mLen;
+
+	unsigned int ofs[2] = { idx, idx };
+
+	ofs[0] -= mDelayTap[0];
+	ofs[1] -= mDelayTap[1];
+
+	ofs[0] += (int)ofs[0] < 0 ? len : 0;
+	ofs[1] += (int)ofs[1] < 0 ? len : 0;
+
+	const float preDelay = buf[ofs[0]];
+	float tap[4] = { preDelay, preDelay, buf[ofs[1]], buf[idx] };
+
+	buf[idx] = input;
+	mDelay.mIdx = ++idx < len ? idx : 0;
+
+	const float* const gain = mERGainTbl[(unsigned int)type];
+
+	for (int i = 0; i < 4; ++i)
+	{
+		tap[i] *= gain[i];
+	}
+
+	tap[0] += tap[2];
+	tap[1] += tap[3];
+
+	output[0] = tap[0];
+	output[1] = tap[1];
+	output[2] = preDelay;
+
+	return buf + len;
+}
+
+float* Reverb::ProcessDelayFeedback(const float input, float* const output, const float* const coeff, float* const buf)
+{
+	unsigned int idx = mDelay.mIdx;
+	const unsigned int len = mDelay.mLen;
+
+	unsigned int ofs[2] = { idx, idx };
+
+	ofs[0] -= mDelayTap[0];
+	ofs[1] -= mDelayTap[1];
+
+	ofs[0] += (int)ofs[0] < 0 ? len : 0;
+	ofs[1] += (int)ofs[1] < 0 ? len : 0;
+
+	float tap[2];
+
+	tap[0] = buf[ofs[0]];
+	tap[1] = buf[ofs[1]];
+
+	float feedback[2] = { coeff[0], coeff[1] };
+
+	feedback[0] *= tap[0];
+	feedback[1] *= tap[1];
+
+	feedback[0] += feedback[1];
+	buf[idx] = input + feedback[0];
+
+	mDelay.mIdx = ++idx < len ? idx : 0;
+
+	output[0] = tap[0];
+	output[1] = tap[1];
+
+	return buf + len;
+}
+
+float* Reverb::ProcessDiffuser(const float input, float* const output, DelayLine* const diff, float* const buf, const float coeff)
+{
+	unsigned int idx = diff->mIdx;
+	const unsigned int len = diff->mLen;
+
+	const float& x = input;
+	const float y = buf[idx];
+
+	const float feed = (y - x) * coeff;
+
+	// Feedback
+	buf[idx] = x + feed;
+	diff->mIdx = ++idx < len ? idx : 0;
+
+	// Feedforward
+	*output = y + feed;
+
+	return buf + len;
+}
+
+float* Reverb::ProcessCombFilter(const float input, float* const output, CombFilter* const comb, float* const buf, const double damp)
+{
+	unsigned int idx = comb->mDelay.mIdx;
+	const unsigned int len = comb->mDelay.mLen;
+
+	unsigned int ofs[2] = { idx, idx };
+
+	ofs[0] -= comb->mTap[0];
+	ofs[1] -= comb->mTap[1];
+
+	ofs[0] += (int)ofs[0] < 0 ? len : 0;
+	ofs[1] += (int)ofs[1] < 0 ? len : 0;
+
+	output[0] += buf[ofs[0]];
+	output[1] += buf[ofs[1]];
+
+	double y[2] = { comb->mState[0], comb->mState[1] };
+	const double x = (double)(buf[idx] * comb->mFeedback);
+
+	y[0] += (x    - y[0]) * damp;
+	y[1] += (y[0] - y[1]) * damp;
+
+	comb->mState[0] = y[0];
+	comb->mState[1] = y[1];
+
+	buf[idx] = input * comb->mGain + (float)y[1];
+	comb->mDelay.mIdx = ++idx < len ? idx : 0;
+
+	return buf + len;
+}
+
+#ifndef NDEBUG
+
+void Reverb::ExtractIR(const char* const filename, int maxLen)
+{
+	assert(mReverbType >= 0);
+
+	if (maxLen <= 0)
+	{
+		const double sampleRate = WaveTbl::GetNativeSampleRate() * mSampleRatio;
+		maxLen = (int)ceil(20.0 * sampleRate);
+	}
+
+	WDL_TypedBuf<float> buf;
+	float* ptr = buf.ResizeOK(maxLen * 2);
+
+	if (!ptr) return;
+
+	Reset();
+	const float level = mOutputLevel;
+
+	mOutputLevel = 1.0f;
+	float input = 1.0f;
+
+	for (int i = 0; i < maxLen; ++i)
+	{
+		Process(input, ptr);
+		input = 0.0f;
+		ptr += 2;
+	}
+
+	Reset();
+	mOutputLevel = level;
+
+	// "Silence will fall"
+	bool silence = true;
+
+	float* end = ptr;
+	ptr = buf.GetFast();
+
+	static const float threshold = 7.62939453e-06f; // 2^(-17)
+
+	while (silence && end > ptr)
+	{
+		end -= 2;
+		silence = fabs(end[0]) < threshold && fabs(end[1]) < threshold;
+	}
+
+	FILE* const fp = fopen(filename, "wb");
+
+	if (fp)
+	{
+		fwrite(ptr, sizeof(float), end + 2 - ptr, fp);
+		fclose(fp);
+	}
+}
+
+#endif // NDEBUG
+
+} // namespace TG101
