@@ -8,6 +8,7 @@
 #include "Drums.h"
 #include "Firmware.h"
 #include "MultiPart.h"
+#include "Reverb.h"
 #include "System.h"
 #include "Voice.h"
 #include "WaveGen.h"
@@ -207,9 +208,9 @@ public:
 		return &mMultiCommon;
 	}
 
-	void SetReverbType(EReverbType type); /*
-	void GetMultiCommon()->SetReverbTime(int time);
-	void GetMultiCommon()->SetReverbOutputLevel(int level); */
+	void SetReverbType(EReverbType type);
+	void SetReverbTime(int time);
+	void SetReverbOutputLevel(int level);
 
 	inline MultiPart* GetMultiPart(const int partNo)
 	{
@@ -558,6 +559,7 @@ private:
 	double WDL_FIXALIGN mSamplePeriod;
 
 	WaveGen mWaveGen[kMaxNumPoly];
+	Reverb mReverb;
 
 	IntOsc<unsigned int> mPitchModTimer;
 	IntOsc<unsigned int> mNoteOnTimer;
@@ -598,6 +600,7 @@ private:
 	static const unsigned char mPitchModScheduleTbl[kMaxNumPoly][2];
 	static const unsigned short mPitchLFOSpeedTbl[8];
 	static const unsigned char mAltGroupTbl[kNumAltGroupTables][kNumDrumNotes];
+	static const unsigned char mReverbTimeOffsetTbl[3][4];
 	static const int kStateSize;
 }
 WDL_FIXALIGN;
