@@ -1,4 +1,4 @@
-// Copyright (C) 2022-2024 Theo Niessink <theo@taletn.com>
+// Copyright (C) 2022-2025 Theo Niessink <theo@taletn.com>
 // This work is free. You can redistribute it and/or modify it under the
 // terms of the Do What The Fuck You Want To Public License, Version 2,
 // as published by Sam Hocevar. See http://www.wtfpl.net/ for more details.
@@ -31,18 +31,33 @@ void System::Reset()
 void MultiCommon::Init()
 {
 	Reset();
-	SetReverbTime(33);
-
 	mBuf[3] = mBuf[4] = mBuf[5] = 0;
 }
 
 void MultiCommon::Reset()
 {
-	static const EReverbType type = kReverbHall1;
-	const int level = GetReverbOutputLevel(type);
+	SetReverbType(kReverbHall1);
+	SetReverbTime(33); // GetReverbTime(kReverbHall1)
+	SetReverbOutputLevel(62); // GetReverbOutputLevel(kReverbHall1)
+}
 
-	SetReverbType(type);
-	SetReverbOutputLevel(level);
+int MultiCommon::GetReverbTime(const EReverbType type)
+{
+	assert(type >= 0 && type < kNumReverbTypes);
+
+	static const unsigned char tbl[kNumReverbTypes] =
+	{
+		33, // kReverbHall1
+		41, // kReverbHall2
+		20, // kReverbRoom1
+		14, // kReverbRoom2
+		7,  // kReverbPlate1
+		15, // kReverbPlate2
+		40, // kReverbDelay1
+		35  // kReverbDelay2
+	};
+
+	return tbl[(unsigned int)type];
 }
 
 int MultiCommon::GetReverbOutputLevel(const EReverbType type)
