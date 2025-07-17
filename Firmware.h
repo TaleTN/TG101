@@ -1,4 +1,4 @@
-// Copyright (C) 2022-2024 Theo Niessink <theo@taletn.com>
+// Copyright (C) 2022-2025 Theo Niessink <theo@taletn.com>
 // This work is free. You can redistribute it and/or modify it under the
 // terms of the Do What The Fuck You Want To Public License, Version 2,
 // as published by Sam Hocevar. See http://www.wtfpl.net/ for more details.
@@ -136,6 +136,30 @@ public:
 		return mPitchEGRateTbl[rate & 63];
 	}
 
+	int LookupReverbTime(const int time) const
+	{
+		assert(GetStatus() == true);
+		assert(time >= 0 && time <= 59);
+
+		return mReverbTimeTbl[time & 63];
+	}
+
+	inline int LookupReverbFeedback(const int idx) const
+	{
+		assert(GetStatus() == true);
+		assert(idx >= 0 && idx <= 255);
+
+		return mReverbFeedbackTbl[idx & 255];
+	}
+
+	inline int LookupReverbGain(const int idx) const
+	{
+		assert(GetStatus() == true);
+		assert(idx >= 0 && idx <= 255);
+
+		return mReverbGainTbl[idx & 255];
+	}
+
 	// Returns const char buf[8] space padded, *without* null char.
 	const char* LookupDrumKitName(EDrumKitIdx idx, int prog = 0) const;
 
@@ -173,6 +197,10 @@ private:
 	static unsigned char mVelocityTbl[8][128];
 	static unsigned char mPortaTimeTbl[128];
 	static unsigned char mPitchEGRateTbl[64];
+
+	static unsigned char mReverbTimeTbl[64];
+	static unsigned short mReverbFeedbackTbl[256];
+	static unsigned short mReverbGainTbl[256];
 
 	static const int kNumDrumKitNames = kNumDrumKits + 2;
 

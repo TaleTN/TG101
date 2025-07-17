@@ -1,4 +1,4 @@
-// Copyright (C) 2022-2024 Theo Niessink <theo@taletn.com>
+// Copyright (C) 2022-2025 Theo Niessink <theo@taletn.com>
 // This work is free. You can redistribute it and/or modify it under the
 // terms of the Do What The Fuck You Want To Public License, Version 2,
 // as published by Sam Hocevar. See http://www.wtfpl.net/ for more details.
@@ -28,6 +28,10 @@ unsigned char Firmware::mVolumeTbl[128];
 unsigned char Firmware::mVelocityTbl[8][128];
 unsigned char Firmware::mPortaTimeTbl[128];
 unsigned char Firmware::mPitchEGRateTbl[64];
+
+unsigned char Firmware::mReverbTimeTbl[64];
+unsigned short Firmware::mReverbFeedbackTbl[256];
+unsigned short Firmware::mReverbGainTbl[256];
 
 char Firmware::mDrumKitName[kNumDrumKitNames][8];
 char Firmware::mReverbTypeName[kNumReverbTypes][8];
@@ -135,6 +139,31 @@ void Firmware::ExtractData(const unsigned char* const buf)
 	memcpy(mVelocityTbl, &buf[0x1580C], sizeof(mVelocityTbl));
 	memcpy(mPortaTimeTbl, &buf[0x1640C], sizeof(mPortaTimeTbl));
 	memcpy(mPitchEGRateTbl, &buf[0x164A8], sizeof(mPitchEGRateTbl));
+
+	memcpy(mReverbTimeTbl, &buf[0x17160], 60);
+	memset(&mReverbTimeTbl[60], mReverbTimeTbl[59], 4);
+
+	ptr = &buf[0x171A8];
+
+	for (int i = 0; i < 256; ++i)
+	{
+		unsigned short word;
+		memcpy(&word, ptr, 2);
+
+		mReverbFeedbackTbl[i] = WDL_bswap16_if_le(word);
+		ptr += 2;
+	}
+
+	ptr = &buf[0x173D0];
+
+	for (int i = 0; i < 256; ++i)
+	{
+		unsigned short word;
+		memcpy(&word, ptr, 2);
+
+		mReverbGainTbl[i] = WDL_bswap16_if_le(word);
+		ptr += 2;
+	}
 
 	static const unsigned char ofs[kNumDrumKitNames] =
 	{
