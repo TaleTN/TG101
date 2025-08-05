@@ -56,6 +56,8 @@ private:
 	float* ProcessEarlyReflect(float input, float output[3], int type, float* buf);
 	float* ProcessDelayFeedback(float input, float output[2], const float* coeff, float* buf);
 
+	float ProcessLowPassFilter(float input);
+
 	float* ProcessDiffuser(float input, float* output, DelayLine* diff, float* buf, float coeff);
 	float* ProcessCombFilter(float input, float output[2], CombFilter* comb, float* buf, double damp);
 
@@ -68,6 +70,8 @@ private:
 	int mDelayTap[2];
 
 	DelayLine mPreDelay;
+
+	double WDL_FIXALIGN mLowPassCoeff, mLowPassState[2];
 	DelayLine mInputDiff[2];
 
 	double WDL_FIXALIGN mHighDamp;

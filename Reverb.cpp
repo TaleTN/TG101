@@ -207,6 +207,9 @@ void Reverb::SetSampleRate(const double sampleRate)
 	int size = DelayLength(4, ratio);
 	mLatency.mLen = size;
 
+	// ~6756 Hz
+	mLowPassCoeff = 1.0 - exp(-42451.109686507640 / sampleRate);
+
 	for (int i = 0; i < 9; ++i)
 	{
 		size += DelayLength(mMaxDelayTbl[i], ratio);
@@ -256,6 +259,8 @@ void Reverb::SetReverbType(const EReverbType type)
 		mPreDelay.mIdx = 0;
 		mPreDelay.mLen = len[0];
 	}
+
+	memset(mLowPassState, 0, sizeof(mLowPassState));
 
 	size += SetDiffuserType(type, ratio);
 	size += SetCombFilterType(type, ratio);
@@ -388,6 +393,8 @@ void Reverb::Reset()
 	mDelay.mIdx = 0;
 	mPreDelay.mIdx = 0;
 
+	memset(mLowPassState, 0, sizeof(mLowPassState));
+
 	mInputDiff[0].mIdx = 0;
 	mInputDiff[1].mIdx = 0;
 
@@ -454,7 +461,7 @@ float* Reverb::ProcessReverb(float input, float* const output, const int type, f
 	buf = ProcessEarlyReflect(input, delay, type, buf);
 
 	const float* const inCoeff = mDiffCoeffTbl[!!(type & 4)];
-	input = delay[2]; // Pre-delay
+	input = ProcessLowPassFilter(delay[2]); // Pre-delay
 
 	for (int i = 0; i < 2; ++i)
 	{
@@ -496,7 +503,7 @@ float* Reverb::ProcessDelay(float input, float* const output, const int type, fl
 	buf = ProcessDelayLine(preDelay, &preDelay, &mPreDelay, buf);
 
 	const float* const inCoeff = mDiffCoeffTbl[0];
-	input = preDelay;
+	input = ProcessLowPassFilter(preDelay);
 
 	for (int i = 0; i < 2; ++i)
 	{
@@ -606,6 +613,23 @@ float* Reverb::ProcessDelayFeedback(const float input, float* const output, cons
 	output[1] = tap[1];
 
 	return buf + len;
+}
+
+float Reverb::ProcessLowPassFilter(const float input)
+{
+	const double coeff = mLowPassCoeff;
+	double x = (double)input;
+
+	for (int i = 0; i < 2; ++i)
+	{
+		double y = mLowPassState[i];
+		y += (x - y) * coeff;
+
+		mLowPassState[i] = y;
+		x = y;
+	}
+
+	return (float)x;
 }
 
 float* Reverb::ProcessDiffuser(const float input, float* const output, DelayLine* const diff, float* const buf, const float coeff)
