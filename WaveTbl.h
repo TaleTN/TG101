@@ -1,4 +1,4 @@
-// Copyright (C) 2022-2024 Theo Niessink <theo@taletn.com>
+// Copyright (C) 2022-2025 Theo Niessink <theo@taletn.com>
 // This work is free. You can redistribute it and/or modify it under the
 // terms of the Do What The Fuck You Want To Public License, Version 2,
 // as published by Sam Hocevar. See http://www.wtfpl.net/ for more details.
@@ -72,8 +72,7 @@ struct WaveTblHeader
 
 	static inline bool IsLoopable(const int loop, const int end)
 	{
-		assert(loop < end);
-		return true;
+		return loop < end;
 	}
 
 	// Returns true if format, start, loop, and end address are equal.
@@ -167,6 +166,8 @@ private:
 		return &mDataPtr[(unsigned int)ofs];
 	}
 
+	static void FixLoopAddress(unsigned char* dataPtr);
+
 	bool FindSampleRate(double sampleRate);
 	bool AddSampleRate(double sampleRate);
 
@@ -193,6 +194,9 @@ private:
 
 	static const double mNativeSampleRate;
 	static const unsigned char mHash[];
+
+	static const int kFixLoopTblSize = 64;
+	static const unsigned short mFixLoopTbl[kFixLoopTblSize];
 }
 WDL_FIXALIGN;
 

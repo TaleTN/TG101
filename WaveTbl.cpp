@@ -1,4 +1,4 @@
-// Copyright (C) 2022-2024 Theo Niessink <theo@taletn.com> 
+// Copyright (C) 2022-2025 Theo Niessink <theo@taletn.com> 
 // This work is free. You can redistribute it and/or modify it under the
 // terms of the Do What The Fuck You Want To Public License, Version 2,
 // as published by Sam Hocevar. See http://www.wtfpl.net/ for more details.
@@ -26,6 +26,74 @@ const unsigned char WaveTbl::mHash[WDL_SHA1SIZE] =
 {
 	0x32, 0xEC, 0x77, 0xA4, 0x6F, 0x4D, 0x00, 0x55, 0x38, 0xC7,
 	0x35, 0xF5, 0x6A, 0xD4, 0x8F, 0xA7, 0x24, 0x3C, 0x63, 0xBE
+};
+
+const unsigned short WaveTbl::mFixLoopTbl[kFixLoopTblSize] =
+{
+	11,  // High Agogo
+	16,  // Analog Bass Drum
+	17,  // Click Noise
+	29,  // Cowbell
+	30,  // Mute Hi Conga
+	32,  // Claves
+	35,  // Mute Cuica
+	36,  // Open Cuica
+	37,  // Short Guiro
+	38,  // Tambourine
+	51,  // Metronome Click
+	52,  // Short Whistle
+	54,  // Cabasa
+	55,  // Maracas
+	69,  // Taiko-Drum Low
+	185, // Open Hi-Hat
+	186, // Pedal Hi-Hat
+	209, // Stick
+	211, // Acoustic Bass Drum
+	219, // Bass Drum 1
+	220, // Side Stick
+	224, // Low-Mid Tom
+	226, // Chinese Cymbal
+	264, // Open Triangle
+	265, // Taiko-Drum High
+	270, // Room Mid Tom 1
+	271, // Room Hi Tom 1
+	280, // Closed Hi-Hat
+	281, // Room Mid Tom 1
+	282, // Elec SD
+	284, // Elec Low Tom 2
+	294, // Analog OHH
+	301, // MONDO Kick
+	304, // Analog Claves
+	305, // Castanets
+	308, // Concert BD
+	320, // Analog Snare Drum
+	337, // Open Hi-Hat
+	338, // Acoustic Bass Drum
+	345, // BD-light
+	348, // BD-normal
+	349, // RIMSHOT
+	351, // HH-pedal
+	354, // HH-closed-normal
+	356, // TOM-2
+	357, // E.TOM 3
+	360, // Bass Drum 1
+	361, // Bass Drum 1
+	366, // Acoustic Bass Drum
+	373, // Bass Drum 1
+	374, // Acoustic Bass Drum
+	375, // Bass Drum 1
+	388, // Bass Drum 1
+	395, // Cowbell
+	396, // Cabasa
+	397, // Closed Hi Hat
+	404, // Open Hi-Hat
+	414, // Mute Hi Conga
+	430, // Claves
+	443, // Electric Snare
+	444, // Electric Snare
+	447, // Acoustic H Tom
+	449, // Claves
+	511  // Scratch Push
 };
 
 // 4-point interpolation
@@ -84,15 +152,37 @@ bool WaveTbl::LoadFile(const char* const filename, const void* const hash, WDL_M
 
 	if (!status)
 	{
-		const void* const ptr = Firmware::ReadFile(filename, hash, &mDataBuf, GetSize());
+		unsigned char* const ptr = (unsigned char*)Firmware::ReadFile(filename, hash, &mDataBuf, GetSize());
 		status = !!ptr;
 
-		if (status) mDataPtr = (const unsigned char*)ptr;
+		if (status)
+		{
+			FixLoopAddress(ptr);
+			mDataPtr = ptr;
+		}
 	}
 
 	if (mutex) mutex->Leave();
 
 	return status;
+}
+
+void WaveTbl::FixLoopAddress(unsigned char* const dataPtr)
+{
+	for (int i = 0; i < kFixLoopTblSize; ++i)
+	{
+		const int idx = mFixLoopTbl[i];
+		unsigned char* const ptr = &dataPtr[idx * sizeof(WaveTblHeader::mBuf)];
+
+		unsigned short end;
+		memcpy(&end, &ptr[5], 2);
+
+		end = -(short)WDL_bswap16_if_le(end);
+
+		// Disable loop by setting loop point to end.
+		const unsigned short loop = WDL_bswap16_if_le(end);
+		memcpy(&ptr[3], &loop, 2);
+	}
 }
 
 bool WaveTbl::Resample(const double sampleRate, WDL_Mutex* const mutex)
