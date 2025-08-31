@@ -324,7 +324,7 @@ int Reverb::SetCombFilterType(int type, const double ratio)
 		mComb[i].mGain = mComb[i].mFeedback = 0.0f;
 		#endif
 
-		memset(mComb[i].mState, 0, sizeof(CombFilter::mState));
+		memset(mComb[i].mState, 0, 2 * sizeof(double));
 	}
 
 	return size;
@@ -401,7 +401,7 @@ void Reverb::Reset()
 	for (int i = 0; i < 4; ++i)
 	{
 		mComb[i].mDelay.mIdx = 0;
-		memset(mComb[i].mState, 0, sizeof(CombFilter::mState));
+		memset(mComb[i].mState, 0, 2 * sizeof(double));
 	}
 
 	mOutputDiff[0].mIdx = 0;
