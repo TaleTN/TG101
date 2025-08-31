@@ -172,7 +172,7 @@ void WaveTbl::FixLoopAddress(unsigned char* const dataPtr)
 	for (int i = 0; i < kFixLoopTblSize; ++i)
 	{
 		const int idx = mFixLoopTbl[i];
-		unsigned char* const ptr = &dataPtr[idx * sizeof(WaveTblHeader::mBuf)];
+		unsigned char* const ptr = &dataPtr[idx * sizeof(WaveTblHeader)];
 
 		unsigned short end;
 		memcpy(&end, &ptr[5], 2);

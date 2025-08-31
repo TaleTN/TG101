@@ -126,7 +126,7 @@ public:
 		assert(GetStatus() == true);
 		assert(idx >= 0 && idx < kNumWaves);
 
-		return (const WaveTblHeader*)GetDataPtr(idx * sizeof(WaveTblHeader::mBuf));
+		return (const WaveTblHeader*)GetDataPtr(idx * sizeof(WaveTblHeader));
 	}
 
 	// Returns true on success, or false on failure.
