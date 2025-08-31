@@ -351,9 +351,12 @@ bool Engine::SetSampleRate(const double sampleRate, WDL_Mutex* const mutex)
 	const double samplePeriod = 1.0 / sampleRate;
 	mSamplePeriod = samplePeriod;
 
-	mReverb.SetSampleRate(sampleRate);
-	mReverb.SetReverbType(mMultiCommon.GetReverbType());
-	SetReverbTime(mMultiCommon.GetReverbTime());
+	if (mFirmware.GetStatus())
+	{
+		mReverb.SetSampleRate(sampleRate);
+		mReverb.SetReverbType(mMultiCommon.GetReverbType());
+		SetReverbTime(mMultiCommon.GetReverbTime());
+	}
 
 	mPitchModTimer.SetPeriod(samplePeriod * 1388.8888888888889); // 1/(0.72 ms)
 	mNoteOnTimer.SetPeriod(samplePeriod * 488.28125); // 1/(2.048 ms)
