@@ -769,11 +769,12 @@ void Engine::KeyOn(WaveGen* const waveGen, WaveData* const waveData)
 
 		int lfoSpeed = multiPart->GetLFOSpeed() - 64 + element->GetLFOSpeed();
 		lfoSpeed = Clamp(lfoSpeed, 0, 7);
-		if (lfoSpeed) waveGen->SetLFOSpeed(lfoSpeed, mSamplePeriod);
+		waveGen->SetLFOSpeed(lfoSpeed, mSamplePeriod);
 
 		int ampModDepth = multiPart->GetLFODepth() - 64 + (element->GetLFOAmpModDepth() << 1);
-		ampModDepth = wdl_max(ampModDepth, 0) >> 1;
-		if (ampModDepth) waveGen->SetTremoloDepth(ampModDepth);
+		ampModDepth = (unsigned int)wdl_max(ampModDepth, 0) >> 1;
+		ampModDepth = wdl_min(ampModDepth, 7);
+		waveGen->SetTremoloDepth(ampModDepth);
 
 		if (element->GetPitchLFOWave()) // == kPitchLFOSampleHold
 		{
