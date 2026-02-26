@@ -1,4 +1,4 @@
-// Copyright (C) 2025 Theo Niessink <theo@taletn.com>
+// Copyright (C) 2025, 2026 Theo Niessink <theo@taletn.com>
 // This work is free. You can redistribute it and/or modify it under the
 // terms of the Do What The Fuck You Want To Public License, Version 2,
 // as published by Sam Hocevar. See http://www.wtfpl.net/ for more details.
@@ -16,7 +16,7 @@ namespace TG101 {
 // Delay 1
 const unsigned short Reverb::mMaxDelayTbl[9] =
 {
-	1387,  // mERDelayTbl[6][0]
+	1323,  // mERDelayTbl[6][0]
 	12701, // mERDelayTbl[6][2]
 
 	801,   // mDiffDelayTbl[0][0]
@@ -24,7 +24,7 @@ const unsigned short Reverb::mMaxDelayTbl[9] =
 	722,   // mDiffDelayTbl[0][2]
 	715,   // mDiffDelayTbl[0][3]
 
-	4125,  // mCombDelayTbl[0][0][0]
+	4126,  // mCombDelayTbl[0][0][0]
 	3728,  // mCombDelayTbl[0][1][0]
 	3192   // mCombDelayTbl[0][2][0]
 };
@@ -40,8 +40,8 @@ const unsigned short Reverb::mERDelayTbl[8][3] =
 	{ 2916,       2646,  2867  }, // Plate 2
 
 	// Pre-delay  Tap L  Tap R
-	{ 1387,       9570,  12701 }, // Delay 1
-	{ 1387,       6703,  2601  }  // Delay 2
+	{ 1323,       9570,  12701 }, // Delay 1
+	{ 1323,       6703,  2601  }  // Delay 2
 };
 
 const float Reverb::mERGainTbl[6][4] =
@@ -67,7 +67,7 @@ const unsigned short Reverb::mDiffDelayTbl[3][4] =
 	// Input     Output
 	{ 801, 547,  722, 715 }, // Hall
 	{ 772, 539,  722, 715 }, // Room
-	{ 629, 678,  371, 386 }  // Plate
+	{ 629, 676,  371, 386 }  // Plate
 };
 
 const float Reverb::mDiffCoeffTbl[2][3] =
@@ -100,26 +100,26 @@ const unsigned short Reverb::mCombDelayTbl[3][4][3] =
 	// Hall
 	{
 		// Delay  Tap L  Tap R
-		{ 4125,   2451,  2387 },
+		{ 4126,   2451,  2387 },
 		{ 3728,   1735,  1799 },
 		{ 3192,   1243,  1346 },
-		{ 2530,   839,   876, }
+		{ 2530,   839,   876  }
 	},
 
 	// Room
 	{
-		{ 2647,  2338,  2341 },
-		{ 2235,  2015,  1940 },
-		{ 1910,  1646,  1740 },
-		{ 1658,  1054,  1055 }
+		{ 2647,  2338,  2341  },
+		{ 2235,  2015,  1940  },
+		{ 1910,  1646,  1740  },
+		{ 1658,  1054,  1055  }
 	},
 
 	// Plate
 	{
-		{ 1968,  1157,  1198 },
-		{ 1658,  986,   921  },
-		{ 1207,  697,   740  },
-		{ 1079,  391,   592, }
+		{ 1968,  1157,  1198  },
+		{ 1658,  986,   921   },
+		{ 1207,  697,   740   },
+		{ 1079,  391,   592   }
 	}
 };
 
