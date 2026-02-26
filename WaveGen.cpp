@@ -135,7 +135,7 @@ const float WaveGen::mEGLevelTbl[18] =
 	L = wdl_min(L, 7);
 	R = wdl_min(R, 7);
 
-	return (R << 4) | L;
+	return (R << 3) | L;
 } */
 
 const unsigned char WaveGen::mPanMixTbl[16] =
