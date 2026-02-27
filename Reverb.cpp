@@ -405,6 +405,8 @@ void Reverb::SetReverbFeedback(const unsigned short coeff[4][2], const int num)
 		mComb[i].mFeedback = (float)feedback * div;
 		mComb[i].mGain = (float)gain * 0.0078125f; // 1/128
 	}
+
+	if (type >= kReverbDelay1) mComb[0].mFeedback *= 0.9921875f;
 }
 
 void Reverb::SetOutputLevel(int level)
