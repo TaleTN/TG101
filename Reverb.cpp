@@ -374,7 +374,7 @@ double Reverb::GetLowPassCoeff(const double cutoff, const double ratio)
 
 void Reverb::SetReverbFeedback(const unsigned short coeff[4][2], const int num)
 {
-	assert(/* num >= 3 && */ num <= 4);
+	assert(num == 3 || num == 4);
 
 	const int type = mReverbType;
 	if (type < 0) return;
@@ -383,6 +383,11 @@ void Reverb::SetReverbFeedback(const unsigned short coeff[4][2], const int num)
 
 	const int mul = mDampCutoffTbl[reverb];
 	const float div = mCombFeedbackTbl[reverb];
+
+	static const int scale4 = 32768; // 65536*sqrt(1/4)
+	static const int scale3 = 37837; // 65536*sqrt(1/3)
+
+	const int scale = num == 4 ? scale4 : scale3;
 
 	for (int i = 0; i < num; ++i)
 	{
@@ -394,7 +399,7 @@ void Reverb::SetReverbFeedback(const unsigned short coeff[4][2], const int num)
 
 		feedback = (unsigned int)(feedback * mul) >> 21;
 
-		gain = (unsigned int)gain >> 6;
+		gain = (unsigned int)(gain * scale) >> 21;
 		gain = wdl_max(gain, 3);
 
 		mComb[i].mFeedback = (float)feedback * div;
