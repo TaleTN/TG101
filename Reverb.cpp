@@ -84,11 +84,13 @@ const unsigned short Reverb::mDiffDelayTbl[3][4] =
 	{ 629, 676,  371, 386 }  // Plate
 };
 
-const float Reverb::mDiffCoeffTbl[2][3] =
+const float Reverb::mDiffCoeffTbl[4][4] =
 {
-	// Input                      Output
-	{ 0.692871094f, 0.722900391f, 0.696777344f }, // Hall/Room
-	{ 0.699951172f, 0.699951172f, 0.699951172f }  // Plate
+	// Feedback   Feedforward    Feedback    Feedforward
+	{ 0.3046875f, -0.703125f,    0.6875f,    1.6875f     }, // Hall/Room input
+	{ 0.2734375f, -0.734375f,    0.71875f,   1.71875f    }, // Hall/Room input
+	{ 0.296875f,  -0.703125f,    0.6953125f, 1.6875f     }, // Plate input
+	{ 0.59375f,   -0.439453125f, 0.6875f,    0.52734375f }  // Hall/Room/Plate output
 };
 
 /* static double CombDamp(const int type)
@@ -237,7 +239,7 @@ void Reverb::SetSampleRate(const double sampleRate)
 
 void Reverb::SetReverbType(const EReverbType type)
 {
-	assert(type >= kReverbHall1 && type <= kReverbDelay2);
+	assert(type >= 0 && type < kNumReverbTypes);
 
 	if (!mBuf) return;
 	mReverbType = type;
@@ -287,7 +289,7 @@ void Reverb::SetReverbType(const EReverbType type)
 
 int Reverb::SetDiffuserType(int type, const double ratio)
 {
-	assert(type >= kReverbHall1 && type <= kReverbDelay2);
+	assert(type >= 0 /* && type < kNumReverbTypes */);
 
 	type = type < kReverbDelay1 ? type : kReverbHall1;
 	const unsigned short* delay = mDiffDelayTbl[(unsigned int)type >> 1];
@@ -383,7 +385,7 @@ void Reverb::SetReverbFeedback(const unsigned short coeff[4][2], const int num)
 		gain = wdl_max(gain, 3);
 
 		mComb[i].mFeedback = (float)feedback * div;
-		mComb[i].mGain = (float)gain * 0.00390625f; // 1/256
+		mComb[i].mGain = (float)gain * 0.0078125f; // 1/128
 	}
 }
 
@@ -486,6 +488,8 @@ float* Reverb::ProcessDelayLine(const float input, float* const output, DelayLin
 
 float* Reverb::ProcessReverb(float input, float* const output, const int type, float* buf)
 {
+	assert(type >= kReverbHall1 && type <= kReverbPlate2);
+
 	float delay[3];
 	buf = ProcessEarlyReflect(input, delay, type, buf);
 
@@ -494,11 +498,15 @@ float* Reverb::ProcessReverb(float input, float* const output, const int type, f
 
 	input = ProcessLowPassFilter(preDelay * gain, &mLowPassState, mLowPassCoeff[0]);
 
-	const float* const inCoeff = mDiffCoeffTbl[!!(type & 4)];
+	const unsigned int plate = type & kReverbPlate1;
+
+	const float* inCoeff = mDiffCoeffTbl[plate >> 1];
+	const unsigned int delta = !plate ? 4 : 0;
 
 	for (int i = 0; i < 2; ++i)
 	{
-		buf = ProcessDiffuser(input, &input, &mInputDiff[i], buf, inCoeff[i]);
+		buf = ProcessDiffuser(input, &input, &mInputDiff[i], buf, inCoeff);
+		inCoeff += delta;
 	}
 
 	const double damp = mHighDamp;
@@ -509,7 +517,7 @@ float* Reverb::ProcessReverb(float input, float* const output, const int type, f
 		buf = ProcessCombFilter(input, reverb, &mComb[i], buf, damp);
 	}
 
-	const float outCoeff = inCoeff[2];
+	const float* const outCoeff = mDiffCoeffTbl[3];
 
 	for (int i = 0; i < 2; ++i)
 	{
@@ -538,11 +546,13 @@ float* Reverb::ProcessDelay(float input, float* const output, const int type, fl
 	static const float gain = 0.974018555f;
 	input = ProcessLowPassFilter(preDelay * gain, &mLowPassState, mLowPassCoeff[1]);
 
-	const float* const inCoeff = mDiffCoeffTbl[0];
+	const float* inCoeff = mDiffCoeffTbl[0]; // kReverbHall1
+	static const unsigned int delta = 4;
 
 	for (int i = 0; i < 2; ++i)
 	{
-		buf = ProcessDiffuser(input, &input, &mInputDiff[i], buf, inCoeff[i]);
+		buf = ProcessDiffuser(input, &input, &mInputDiff[i], buf, inCoeff);
+		inCoeff += delta;
 	}
 
 	const double damp = mHighDamp;
@@ -555,7 +565,7 @@ float* Reverb::ProcessDelay(float input, float* const output, const int type, fl
 		buf = ProcessCombFilter(input, reverb, &mComb[i], buf, damp);
 	}
 
-	const float outCoeff = inCoeff[2];
+	const float* const outCoeff = mDiffCoeffTbl[3];
 
 	for (int i = 0; i < 2; ++i)
 	{
@@ -662,7 +672,7 @@ float Reverb::ProcessLowPassFilter(const float input, double* const state, const
 	return (float)y;
 }
 
-float* Reverb::ProcessDiffuser(const float input, float* const output, DelayLine* const diff, float* const buf, const float coeff)
+float* Reverb::ProcessDiffuser(const float input, float* const output, DelayLine* const diff, float* const buf, const float coeff[4])
 {
 	unsigned int idx = diff->mIdx;
 	const unsigned int len = diff->mLen;
@@ -670,14 +680,13 @@ float* Reverb::ProcessDiffuser(const float input, float* const output, DelayLine
 	const float& x = input;
 	const float y = buf[idx];
 
-	const float feed = (y - x) * coeff;
+	const float feedback = x * coeff[0] + y * coeff[2];
+	const float feedfwd = x * coeff[1] + y * coeff[3];
 
-	// Feedback
-	buf[idx] = x + feed;
+	buf[idx] = feedback;
+	*output = feedfwd;
+
 	diff->mIdx = ++idx < len ? idx : 0;
-
-	// Feedforward
-	*output = y + feed;
 
 	return buf + len;
 }

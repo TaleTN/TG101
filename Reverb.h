@@ -60,7 +60,7 @@ private:
 
 	static float ProcessLowPassFilter(float input, double* state, double coeff);
 
-	float* ProcessDiffuser(float input, float* output, DelayLine* diff, float* buf, float coeff);
+	static float* ProcessDiffuser(float input, float* output, DelayLine* diff, float* buf, const float coeff[4]);
 	float* ProcessCombFilter(float input, float output[2], CombFilter* comb, float* buf, double damp);
 
 	int mReverbType, mBufSize;
@@ -90,7 +90,7 @@ private:
 	static const float mDelayFeedbackTbl[2][4];
 	static const double mLowPassCutoffTbl[2];
 	static const unsigned short mDiffDelayTbl[3][4];
-	static const float mDiffCoeffTbl[2][3];
+	static const float mDiffCoeffTbl[4][4];
 	static const double mCombDampTbl[6];
 	static const unsigned short mCombDelayTbl[3][4][3];
 	static const unsigned short mDampCoeffTbl[6];
