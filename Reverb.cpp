@@ -44,15 +44,12 @@ const unsigned short Reverb::mERDelayTbl[8][3] =
 	{ 1323,       6703,  2601  }  // Delay 2
 };
 
-const float Reverb::mERGainTbl[6][4] =
+const float Reverb::mERGainTbl[3][4] =
 {
-	// Tap 1 (L)     Tap 1 (R)      Tap 2 (L)       Tap 2 (R)
-	{ 0.0609845604f, 0.0571013689f, 0.0604330244f,  0.0711518365f  }, // Hall 1
-	{ 0.0430561515f, 0.0456700458f, 0.0733217065f,  0.0669443070f  }, // Hall 2
-	{ 0.0179261412f, 0.0174115963f, 0.0595281537f,  0.0580811768f  }, // Room 1
-	{ 0.0f,          0.0f,          0.0133473830f,  0.0165906156f  }, // Room 2
-	{ 0.0f,          0.0f,          0.00387698651f, 0.00452362829f }, // Plate 1
-	{ 0.0722843824f, 0.0676483479f, 0.0751871728f,  0.0823163424f  }  // Plate 2
+	// Tap 1 (L)   Tap 1 (R)   Tap 2 (L)    Tap 2 (R)
+	{ 0.0625f,     0.0625f,    0.078125f,   0.08203125f }, // Hall
+	{ 0.046875f,   0.046875f,  0.0625f,     0.06640625f }, // Room
+	{ 0.0859375f,  0.0859375f, 0.08984375f, 0.09375f    }  // Plate
 };
 
 const float Reverb::mDelayFeedbackTbl[2][4] =
@@ -543,7 +540,7 @@ float* Reverb::ProcessDelay(float input, float* const output, const int type, fl
 	return buf;
 }
 
-float* Reverb::ProcessEarlyReflect(const float input, float* const output, const int type, float* const buf)
+float* Reverb::ProcessEarlyReflect(const float input, float output[3], const int type, float* const buf)
 {
 	assert(type >= kReverbHall1 && type <= kReverbPlate2);
 
@@ -564,11 +561,11 @@ float* Reverb::ProcessEarlyReflect(const float input, float* const output, const
 	buf[idx] = input;
 	mDelay.mIdx = ++idx < len ? idx : 0;
 
-	const float* const gain = mERGainTbl[(unsigned int)type];
+	const unsigned int er = (unsigned int)type >> 1;
 
 	for (int i = 0; i < 4; ++i)
 	{
-		tap[i] *= gain[i];
+		tap[i] *= mERGainTbl[er][i];
 	}
 
 	tap[0] += tap[2];

@@ -1,4 +1,4 @@
-// Copyright (C) 2025 Theo Niessink <theo@taletn.com>
+// Copyright (C) 2025, 2026 Theo Niessink <theo@taletn.com>
 // This work is free. You can redistribute it and/or modify it under the
 // terms of the Do What The Fuck You Want To Public License, Version 2,
 // as published by Sam Hocevar. See http://www.wtfpl.net/ for more details.
@@ -84,7 +84,7 @@ private:
 
 	static const unsigned short mMaxDelayTbl[9];
 	static const unsigned short mERDelayTbl[8][3];
-	static const float mERGainTbl[6][4];
+	static const float mERGainTbl[3][4];
 	static const float mDelayFeedbackTbl[2][4];
 	static const unsigned short mDiffDelayTbl[3][4];
 	static const float mDiffCoeffTbl[2][3];
