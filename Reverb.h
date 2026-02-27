@@ -41,7 +41,7 @@ private:
 		int mTap[2];
 
 		float mFeedback, mGain;
-		double WDL_FIXALIGN mState[2];
+		double WDL_FIXALIGN mState;
 	}
 	WDL_FIXALIGN;
 
@@ -61,7 +61,7 @@ private:
 	static float ProcessLowPassFilter(float input, double* state, double coeff);
 
 	static float* ProcessDiffuser(float input, float* output, DelayLine* diff, float* buf, const float coeff[4]);
-	float* ProcessCombFilter(float input, float output[2], CombFilter* comb, float* buf, double damp);
+	static float* ProcessCombFilter(float input, float output[2], CombFilter* comb, float* buf, double damp);
 
 	int mReverbType, mBufSize;
 	float* mBuf;
@@ -93,7 +93,7 @@ private:
 	static const float mDiffCoeffTbl[4][4];
 	static const double mCombDampTbl[6];
 	static const unsigned short mCombDelayTbl[3][4][3];
-	static const unsigned short mDampCoeffTbl[6];
+	static const unsigned short mDampCutoffTbl[6];
 	static const float mCombFeedbackTbl[6];
 	static const float mDelayMixTbl[2][4];
 	static const unsigned char mOutputLevelTbl[13];

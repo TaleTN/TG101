@@ -97,18 +97,18 @@ const float Reverb::mDiffCoeffTbl[4][4] =
 {
 	assert(type >= 0 && type <= 5);
 
-	const double b0 = (double)((32768 - mDampCoeffTbl[type]) >> 8) / 128.0;
-	return log(b0);
+	const int coeff = (32768 - mDampCutoffTbl[type] + 4) >> (3 + 5);
+	return atan((double)(128 - coeff) / (double)(128 + coeff));
 } */
 
 const double Reverb::mCombDampTbl[6] =
 {
-	-1.7165360479904675, // Hall 1
-	-2.6548056865833978, // Hall 2
-	-1.5198257537444132, // Room 1
-	-1.0018826622095586, // Room 2
-	-1.5198257537444132, // Plate 1
-	-1.9616585060234525  // Plate 2
+	0.60760793440477224, // Hall 1
+	0.71520119232557779, // Hall 2
+	0.57004046369971026, // Room 1
+	0.43349433798248352, // Room 2
+	0.57004046369971026, // Plate 1
+	0.64568928910828466  // Plate 2
 };
 
 const unsigned short Reverb::mCombDelayTbl[3][4][3] =
@@ -139,7 +139,18 @@ const unsigned short Reverb::mCombDelayTbl[3][4][3] =
 	}
 };
 
-const unsigned short Reverb::mDampCoeffTbl[6] =
+/* static int DampCutoff(const int type)
+{
+	assert(type >= 0 && type <= 5);
+
+	static const short freq[6] = { 8500, 10000, 8000, 6000, 8000, 9000 };
+	const double g = tan(M_PI * (double)freq[type] / 44100.0);
+
+	const double coeff = g / (1.0 + g);
+	return (int)(coeff * 65536.0 + 0.5);
+} */
+
+const unsigned short Reverb::mDampCutoffTbl[6] =
 {
 	26809, // Hall 1
 	30371, // Hall 2
@@ -153,8 +164,8 @@ const unsigned short Reverb::mDampCoeffTbl[6] =
 {
 	assert(type >= 0 && type <= 5);
 
-	const double a1 = 1.0 - (double)((32768 - mDampCoeffTbl[type]) >> 8) / 128.0;
-	return 1.0 / (a1 * 64.0);
+	const int coeff = (32768 - mDampCutoffTbl[type] + 4) >> (3 + 5);
+	return 2.0 / (double)(128 - coeff);
 } */
 
 const float Reverb::mCombFeedbackTbl[6] =
@@ -314,12 +325,12 @@ int Reverb::SetDiffuserType(int type, const double ratio)
 
 int Reverb::SetCombFilterType(int type, const double ratio)
 {
-	assert(type >= kReverbHall1 && type <= kReverbDelay2);
+	assert(type >= 0 /* && type < kNumReverbTypes */);
 
 	const int n = type < kReverbDelay1 ? 4 : 3;
 	type = type < kReverbDelay1 ? type : kReverbHall1;
 
-	mHighDamp = 1.0 - exp(mCombDampTbl[(unsigned int)type] / ratio);
+	mHighDamp = GetLowPassCoeff(mCombDampTbl[(unsigned int)type], ratio);
 	int size = 0;
 
 	for (int i = 0; i < n; ++i)
@@ -342,7 +353,7 @@ int Reverb::SetCombFilterType(int type, const double ratio)
 		mComb[i].mGain = mComb[i].mFeedback = 0.0f;
 		#endif
 
-		memset(mComb[i].mState, 0, 2 * sizeof(double));
+		mComb[i].mState = 0.0;
 	}
 
 	return size;
@@ -365,11 +376,13 @@ void Reverb::SetReverbFeedback(const unsigned short coeff[4][2], const int num)
 {
 	assert(/* num >= 3 && */ num <= 4);
 
-	unsigned int type = mReverbType;
-	type = type < kReverbDelay1 ? type : kReverbHall1;
+	const int type = mReverbType;
+	if (type < 0) return;
 
-	const int mul = mDampCoeffTbl[type];
-	const float div = mCombFeedbackTbl[type];
+	const unsigned int reverb = type < kReverbDelay1 ? type : kReverbHall1;
+
+	const int mul = mDampCutoffTbl[reverb];
+	const float div = mCombFeedbackTbl[reverb];
 
 	for (int i = 0; i < num; ++i)
 	{
@@ -432,7 +445,7 @@ void Reverb::Reset()
 	for (int i = 0; i < 4; ++i)
 	{
 		mComb[i].mDelay.mIdx = 0;
-		memset(mComb[i].mState, 0, 2 * sizeof(double));
+		mComb[i].mState = 0.0;
 	}
 
 	mOutputDiff[0].mIdx = 0;
@@ -555,10 +568,10 @@ float* Reverb::ProcessDelay(float input, float* const output, const int type, fl
 		inCoeff += delta;
 	}
 
-	const double damp = mHighDamp;
-	delay[3] = delay[2] = 0.0f;
-
 	float* const reverb = &delay[2];
+
+	const double damp = mHighDamp;
+	reverb[1] = reverb[0] = 0.0f;
 
 	for (int i = 0; i < 3; ++i)
 	{
@@ -691,7 +704,7 @@ float* Reverb::ProcessDiffuser(const float input, float* const output, DelayLine
 	return buf + len;
 }
 
-float* Reverb::ProcessCombFilter(const float input, float* const output, CombFilter* const comb, float* const buf, const double damp)
+float* Reverb::ProcessCombFilter(const float input, float output[2], CombFilter* const comb, float* const buf, const double damp)
 {
 	unsigned int idx = comb->mDelay.mIdx;
 	const unsigned int len = comb->mDelay.mLen;
@@ -707,16 +720,13 @@ float* Reverb::ProcessCombFilter(const float input, float* const output, CombFil
 	output[0] += buf[ofs[0]];
 	output[1] += buf[ofs[1]];
 
-	double y[2] = { comb->mState[0], comb->mState[1] };
-	const double x = (double)(buf[idx] * comb->mFeedback);
+	const float feedback = comb->mFeedback;
+	const float gain = comb->mGain;
 
-	y[0] += (x    - y[0]) * damp;
-	y[1] += (y[0] - y[1]) * damp;
+	const float x = buf[idx] * feedback;
+	const float y = ProcessLowPassFilter(x, &comb->mState, damp);
 
-	comb->mState[0] = y[0];
-	comb->mState[1] = y[1];
-
-	buf[idx] = input * comb->mGain + (float)y[1];
+	buf[idx] = input * gain + y;
 	comb->mDelay.mIdx = ++idx < len ? idx : 0;
 
 	return buf + len;
