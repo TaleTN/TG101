@@ -56,7 +56,7 @@ private:
 	float* ProcessDelay(float input, float output[2], int type, float* buf);
 
 	float* ProcessEarlyReflect(float input, float output[3], int type, float* buf);
-	float* ProcessDelayFeedback(float input, float output[2], const float* coeff, float* buf);
+	float* ProcessDelayFeedback(float input, float output[2], const float coeff[2], float* buf);
 
 	static float ProcessLowPassFilter(float input, double* state, double coeff);
 
@@ -87,7 +87,7 @@ private:
 	static const unsigned short mMaxDelayTbl[9];
 	static const unsigned short mERDelayTbl[8][3];
 	static const float mERGainTbl[3][4];
-	static const float mDelayFeedbackTbl[2][4];
+	static const float mDelayFeedbackTbl[2][2];
 	static const double mLowPassCutoffTbl[2];
 	static const unsigned short mDiffDelayTbl[3][4];
 	static const float mDiffCoeffTbl[4][4];

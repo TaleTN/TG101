@@ -52,11 +52,11 @@ const float Reverb::mERGainTbl[3][4] =
 	{ 0.0859375f,  0.0859375f, 0.08984375f, 0.09375f    }  // Plate
 };
 
-const float Reverb::mDelayFeedbackTbl[2][4] =
+const float Reverb::mDelayFeedbackTbl[2][2] =
 {
-	// Feedback (L)  Feedback (R)  Pre-delay
-	{ 0.3671875f,    0.375f,       0.0f,  1.0f   }, // Delay 1
-	{ 0.3359375f,    0.3359375f,   0.25f, 0.125f }  // Delay 2
+	// Feedback (L)  Feedback (R)
+	{ 0.3671875f,    0.375f     }, // Delay 1
+	{ 0.3359375f,    0.3359375f }  // Delay 2
 };
 
 /* static double LowPassCutoff(const int idx)
@@ -180,9 +180,9 @@ const float Reverb::mCombFeedbackTbl[6] =
 
 const float Reverb::mDelayMixTbl[2][4] =
 {
-	// Delay (L)     Delay (R)      Reverb (L)    Reverb (R)
-	{ 0.131930438f,  0.133349371f,  0.368409525f, 0.372371828f }, // Delay 1
-	{ 0.0335648728f, 0.0287790795f, 1.0f,         1.0f         }  // Delay 2
+	// Delay (L)     Delay (R)      Reverb (L)  Reverb (R)
+	{ 0.143402100f,  0.143402100f,  0.33125f,   0.33125f }, // Delay 1
+	{ 0.0484466553f, 0.0484466553f, 0.6375f,    0.6375f  }  // Delay 2
 };
 
 const unsigned char Reverb::mOutputLevelTbl[13] =
@@ -553,14 +553,33 @@ float* Reverb::ProcessReverb(float input, float* const output, const int type, f
 	return buf;
 }
 
-float* Reverb::ProcessDelay(float input, float* const output, const int type, float* buf)
+float* Reverb::ProcessDelay(float input, float output[2], const int type, float* buf)
 {
+	assert(type == kReverbDelay1 || type == kReverbDelay2);
+
 	const float* const feedback = mDelayFeedbackTbl[type & 1];
 
 	float delay[4];
 	buf = ProcessDelayFeedback(input, delay, feedback, buf);
 
-	float preDelay = (delay[0] + delay[1]) * feedback[2] + input * feedback[3];
+	float preDelay = input;
+
+	if (type == kReverbDelay2)
+	{
+		static const float dry = 0.25f;
+		static const float wet = 0.7421875f;
+
+		input *= dry;
+
+		delay[0] *= wet;
+		delay[1] *= wet;
+
+		delay[0] += input;
+		delay[1] += input;
+
+		preDelay = (delay[0] + delay[1]) * 0.5f;
+	}
+
 	buf = ProcessDelayLine(preDelay, &preDelay, &mPreDelay, buf);
 
 	static const float gain = 0.974018555f;
@@ -592,11 +611,11 @@ float* Reverb::ProcessDelay(float input, float* const output, const int type, fl
 		buf = ProcessDiffuser(reverb[i], &reverb[i], &mOutputDiff[i], buf, outCoeff);
 	}
 
-	const float* const mix = mDelayMixTbl[type & 1];
+	const unsigned int mix = type & 1;
 
 	for (int i = 0; i < 4; ++i)
 	{
-		delay[i] *= mix[i];
+		delay[i] *= mDelayMixTbl[mix][i];
 	}
 
 	delay[0] += delay[2];
@@ -646,7 +665,7 @@ float* Reverb::ProcessEarlyReflect(const float input, float output[3], const int
 	return buf + len;
 }
 
-float* Reverb::ProcessDelayFeedback(const float input, float* const output, const float* const coeff, float* const buf)
+float* Reverb::ProcessDelayFeedback(const float input, float output[2], const float coeff[2], float* const buf)
 {
 	unsigned int idx = mDelay.mIdx;
 	const unsigned int len = mDelay.mLen;
