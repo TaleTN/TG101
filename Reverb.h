@@ -48,6 +48,8 @@ private:
 	int SetDiffuserType(int type, double ratio);
 	int SetCombFilterType(int type, double ratio);
 
+	static double GetLowPassCoeff(double cutoff, double ratio);
+
 	float* ProcessDelayLine(float input, float* output, DelayLine* delay, float* buf);
 
 	float* ProcessReverb(float input, float output[2], int type, float* buf);
@@ -56,7 +58,7 @@ private:
 	float* ProcessEarlyReflect(float input, float output[3], int type, float* buf);
 	float* ProcessDelayFeedback(float input, float output[2], const float* coeff, float* buf);
 
-	float ProcessLowPassFilter(float input);
+	static float ProcessLowPassFilter(float input, double* state, double coeff);
 
 	float* ProcessDiffuser(float input, float* output, DelayLine* diff, float* buf, float coeff);
 	float* ProcessCombFilter(float input, float output[2], CombFilter* comb, float* buf, double damp);
@@ -71,7 +73,7 @@ private:
 
 	DelayLine mPreDelay;
 
-	double WDL_FIXALIGN mLowPassCoeff, mLowPassState[2];
+	double WDL_FIXALIGN mLowPassState, mLowPassCoeff[2];
 	DelayLine mInputDiff[2];
 
 	double WDL_FIXALIGN mHighDamp;
@@ -86,6 +88,7 @@ private:
 	static const unsigned short mERDelayTbl[8][3];
 	static const float mERGainTbl[3][4];
 	static const float mDelayFeedbackTbl[2][4];
+	static const double mLowPassCutoffTbl[2];
 	static const unsigned short mDiffDelayTbl[3][4];
 	static const float mDiffCoeffTbl[2][3];
 	static const double mCombDampTbl[6];
