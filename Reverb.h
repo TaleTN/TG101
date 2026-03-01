@@ -22,6 +22,8 @@ public:
 	void SetReverbFeedback(const unsigned short coeff[4][2], int num = 4);
 	void SetOutputLevel(int level);
 
+	inline void MuteOutput() { mOutputLevel = 0.0f; }
+
 	void Reset();
 	void Process(float input, float output[2]);
 
