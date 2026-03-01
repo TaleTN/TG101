@@ -1,4 +1,4 @@
-// Copyright (C) 2022-2025 Theo Niessink <theo@taletn.com>
+// Copyright (C) 2022-2026 Theo Niessink <theo@taletn.com>
 // This work is free. You can redistribute it and/or modify it under the
 // terms of the Do What The Fuck You Want To Public License, Version 2,
 // as published by Sam Hocevar. See http://www.wtfpl.net/ for more details.
@@ -324,6 +324,8 @@ bool Engine::LoadFirmware(const char* const filename, const void* const sha1, WD
 		mWaveGen[i].Reset();
 	}
 
+	ResetTimers();
+
 	ResetWaveData();
 	ResetPartData(true);
 
@@ -373,12 +375,21 @@ void Engine::Reset()
 	}
 
 	mReverb.Reset();
+
+	ResetTimers();
 	ResetWaveData();
 
 	for (int i = 0; i < kMaxNumPoly; ++i)
 	{
 		mAllocList[i] = i;
 	}
+}
+
+void Engine::ResetTimers()
+{
+	mPitchModTimer.Reset();
+	mNoteOnTimer.Reset();
+	mNoteOffTimer.Reset();
 }
 
 void Engine::ProcessAudio(float* const outL, float* const outR, const int nFrames)
@@ -2946,10 +2957,6 @@ void Engine::GeneralMidiModeOn(const bool paramChange)
 
 void Engine::ResetWaveData()
 {
-	mPitchModTimer.Reset();
-	mNoteOnTimer.Reset();
-	mNoteOffTimer.Reset();
-
 	mPitchModIdx = 0;
 
 	memset(mNoteOnCounter, 0, sizeof(mNoteOnCounter));
