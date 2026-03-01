@@ -309,7 +309,10 @@ Engine::Engine()
 
 	mPitchModTimer.Init();
 	mNoteOnTimer.Init();
+	mReverbStateTimer.Init();
 	mNoteOffTimer.Init();
+
+	mReverbState = kReverbStateInit;
 
 	memset(mParamChange, 0, sizeof(mParamChange));
 }
@@ -336,7 +339,9 @@ bool Engine::LoadFirmware(const char* const filename, const void* const sha1, WD
 	ResetVoiceMemory();
 
 	LoadDefaultPrograms(true);
-	SetReverbType(mMultiCommon.GetReverbType());
+
+	const int level = mMultiCommon.GetReverbOutputLevel();
+	mReverb.SetOutputLevel(level);
 
 	return true;
 }
@@ -348,20 +353,27 @@ bool Engine::LoadWaveTbl(const char* const filename, const void* const sha1, WDL
 
 bool Engine::SetSampleRate(const double sampleRate, WDL_Mutex* const mutex)
 {
+	assert(mFirmware.GetStatus() == true);
 	assert(sampleRate > 0.0);
 
 	const double samplePeriod = 1.0 / sampleRate;
 	mSamplePeriod = samplePeriod;
 
-	if (mFirmware.GetStatus())
-	{
-		mReverb.SetSampleRate(sampleRate);
-		mReverb.SetReverbType(mMultiCommon.GetReverbType());
-		SetReverbTime(mMultiCommon.GetReverbTime());
-	}
+	mReverb.SetSampleRate(sampleRate);
+
+	const int type = mMultiCommon.GetReverbType();
+	const int time = mMultiCommon.GetReverbTime();
+
+	mReverb.SetReverbType(type);
+	SetReverbTime(type, time);
+
+	mReverbState = kReverbStateIdle;
+	mReverbType = type;
+	mReverbTime = time;
 
 	mPitchModTimer.SetPeriod(samplePeriod * 1388.8888888888889); // 1/(0.72 ms)
 	mNoteOnTimer.SetPeriod(samplePeriod * 488.28125); // 1/(2.048 ms)
+	mReverbStateTimer.SetPeriod(samplePeriod * 76.932545544066962); // 1/(12.9984 ms)
 	mNoteOffTimer.SetPeriod(samplePeriod * 10.0); // 1/(100 ms)
 
 	return mWaveTbl.Resample(sampleRate, mutex);
@@ -376,6 +388,12 @@ void Engine::Reset()
 
 	mReverb.Reset();
 
+	do
+	{
+		ProcessReverbState();
+	}
+	while (mReverbState > kReverbStateIdle);
+
 	ResetTimers();
 	ResetWaveData();
 
@@ -389,6 +407,7 @@ void Engine::ResetTimers()
 {
 	mPitchModTimer.Reset();
 	mNoteOnTimer.Reset();
+	mReverbStateTimer.Reset();
 	mNoteOffTimer.Reset();
 }
 
@@ -435,6 +454,7 @@ template <class T> void Engine::ProcessAudio(T* const outL, T* const outR, const
 
 		if (mPitchModTimer.IncPhase()) ProcessPitchMod();
 		if (mNoteOnTimer.IncPhase()) ProcessNoteOnCounters();
+		if (mReverbStateTimer.IncPhase()) ProcessReverbState();
 		if (mNoteOffTimer.IncPhase()) ProcessNoteOffCounters();
 	}
 }
@@ -857,6 +877,96 @@ int Engine::ScaleLFODelay(int delay)
 	delay = (((inv & 15) | 16) << 11) >> (7 - (inv >> 4));
 
 	return delay;
+}
+
+void Engine::ProcessReverbState()
+{
+	unsigned int state = mReverbState;
+
+	switch (state)
+	{
+		case kReverbStateInit: return;
+
+		case kReverbStateIdle:
+		{
+			const int type = mMultiCommon.GetReverbType();
+
+			if (mReverbType == type)
+			{
+				const int time = mMultiCommon.GetReverbTime();
+				const int level = mMultiCommon.GetReverbOutputLevel();
+
+				if (mReverbTime != time)
+				{
+					mReverbTime = time;
+					SetReverbTime(type, time);
+				}
+
+				if (mReverbOutputLevel != level)
+				{
+					mReverbOutputLevel = level;
+					mReverb.SetOutputLevel(level);
+				}
+				return;
+			}
+			else
+			{
+				mReverbType = type;
+				mReverb.MuteOutput();
+				break;
+			}
+		}
+
+		case kReverbStateLoad:
+		{
+			const int type = mReverbType;
+			const int time = MultiCommon::GetReverbTime(type);
+
+			mMultiCommon.SetReverbTime(time);
+			const int level = mMultiCommon.GetReverbOutputLevel();
+
+			mReverbTime = time;
+			mReverbOutputLevel = level;
+
+			mReverb.SetReverbType(type);
+			SetReverbTime(type, time);
+			break;
+		}
+
+		case kReverbStateUnmute:
+		{
+			mReverbState = kReverbStateIdle;
+			const int level = mReverbOutputLevel;
+
+			mReverb.SetOutputLevel(level);
+			return;
+		}
+	}
+
+	mReverbState = ++state;
+}
+
+void Engine::SetReverbTime(int type, const int time)
+{
+	assert(type >= 0 /* && type < kNumReverbTypes */);
+
+	const int num = type < kReverbDelay1 ? 4 : 3;
+	type = type <= kReverbPlate2 ? type : kReverbHall1;
+
+	const unsigned char* const ofs = mReverbTimeOffsetTbl[(unsigned int)type >> 1];
+	const int idx = mFirmware.LookupReverbTime(time);
+
+	unsigned short coeff[4][2];
+
+	for (int i = 0; i < num; ++i)
+	{
+		const int j = ofs[i] + idx;
+
+		coeff[i][0] = mFirmware.LookupReverbFeedback(j);
+		coeff[i][1] = mFirmware.LookupReverbGain(j);
+	}
+
+	mReverb.SetReverbFeedback(coeff, num);
 }
 
 void Engine::ProcessNoteOffCounters()
@@ -3283,7 +3393,7 @@ void Engine::ParseSystemData(const int addr, const int data)
 		case ADDR(0x30, 0x00, 0x0B):
 		{
 			const int time = Clamp(data, 3, 54);
-			SetReverbTime(time);
+			mMultiCommon.SetReverbTime(time);
 
 			SetParamChange(kParamReverbTime, time);
 			break;
@@ -3292,7 +3402,7 @@ void Engine::ParseSystemData(const int addr, const int data)
 		case ADDR(0x30, 0x00, 0x0C):
 		{
 			const int level = Clamp(data, 24, 70);
-			SetReverbOutputLevel(level);
+			mMultiCommon.SetReverbOutputLevel(level);
 
 			SetParamChange(kParamReverbOutputLevel, level);
 			break;
@@ -3367,40 +3477,9 @@ void Engine::SetMasterVolume(const int vol)
 
 void Engine::SetReverbType(const EReverbType type)
 {
-	mReverb.SetReverbType(type);
+	const int level = MultiCommon::GetReverbOutputLevel(type);
+
 	mMultiCommon.SetReverbType(type);
-
-	SetReverbTime(MultiCommon::GetReverbTime(type));
-	SetReverbOutputLevel(MultiCommon::GetReverbOutputLevel(type));
-}
-
-void Engine::SetReverbTime(const int time)
-{
-	int type = mMultiCommon.GetReverbType();
-	mMultiCommon.SetReverbTime(time);
-
-	const int num = type < kReverbDelay1 ? 4 : 3;
-	type = type <= kReverbPlate2 ? type : kReverbHall1;
-
-	const unsigned char* const ofs = mReverbTimeOffsetTbl[(unsigned int)type >> 1];
-	const int idx = mFirmware.LookupReverbTime(time);
-
-	unsigned short coeff[4][2];
-
-	for (int i = 0; i < num; ++i)
-	{
-		const int j = ofs[i] + idx;
-
-		coeff[i][0] = mFirmware.LookupReverbFeedback(j);
-		coeff[i][1] = mFirmware.LookupReverbGain(j);
-	}
-
-	mReverb.SetReverbFeedback(coeff, num);
-}
-
-void Engine::SetReverbOutputLevel(const int level)
-{
-	mReverb.SetOutputLevel(level);
 	mMultiCommon.SetReverbOutputLevel(level);
 }
 

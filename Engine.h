@@ -209,8 +209,6 @@ public:
 	}
 
 	void SetReverbType(EReverbType type);
-	void SetReverbTime(int time);
-	void SetReverbOutputLevel(int level);
 
 	inline MultiPart* GetMultiPart(const int partNo)
 	{
@@ -489,6 +487,9 @@ private:
 	void AttackPitchEG(WaveData* waveData, int note, int velocity, const VoiceElement* element);
 	static int ScaleLFODelay(int delay);
 
+	void ProcessReverbState();
+	void SetReverbTime(int type, int time);
+
 	void ProcessNoteOffCounters();
 
 	void PolyNoteOff(int partNo, int note);
@@ -565,11 +566,23 @@ private:
 
 	IntOsc<unsigned int> mPitchModTimer;
 	IntOsc<unsigned int> mNoteOnTimer;
+	IntOsc<unsigned int> mReverbStateTimer;
 	IntOsc<unsigned int> mNoteOffTimer;
 
 	int mPitchModIdx;
 
 	unsigned char mNoteOnCounter[kMaxNumPoly];
+
+	enum EReverbState
+	{
+		kReverbStateInit = 0,
+		kReverbStateIdle = 1,
+		kReverbStateLoad = 6,
+		kReverbStateUnmute = 37
+	};
+
+	unsigned char mReverbState;
+	unsigned char mReverbType, mReverbTime, mReverbOutputLevel;
 
 	int mNumNoteOffCounters;
 	unsigned char mNoteOffCounter[kMaxNumPoly];
