@@ -461,7 +461,7 @@ void Reverb::Reset()
 	if (type >= 0) memset(mBuf, 0, size * sizeof(float));
 }
 
-void Reverb::Process(float input, float* const output)
+void Reverb::Process(float input, float output[2])
 {
 	const int type = mReverbType;
 	float* buf = mBuf;
@@ -506,7 +506,7 @@ float* Reverb::ProcessDelayLine(const float input, float* const output, DelayLin
 	return buf + len;
 }
 
-float* Reverb::ProcessReverb(float input, float* const output, const int type, float* buf)
+float* Reverb::ProcessReverb(float input, float output[2], const int type, float* buf)
 {
 	assert(type >= kReverbHall1 && type <= kReverbPlate2);
 
