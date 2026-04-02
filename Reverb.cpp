@@ -10,6 +10,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef NDEBUG
+	#include "WDL/heapbuf.h"
+#endif
+
 namespace TG101 {
 
 // (9.4 MHz)/224
