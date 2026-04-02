@@ -86,6 +86,7 @@ private:
 
 	double WDL_FIXALIGN mSampleRatio;
 
+	static const double mNativeSampleRate;
 	static const unsigned short mMaxDelayTbl[9];
 	static const unsigned short mERDelayTbl[8][3];
 	static const float mERGainTbl[3][4];

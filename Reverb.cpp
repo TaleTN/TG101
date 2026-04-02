@@ -4,7 +4,6 @@
 // as published by Sam Hocevar. See http://www.wtfpl.net/ for more details.
 
 #include "Reverb.h"
-#include "WaveTbl.h"
 
 #include <assert.h>
 #include <math.h>
@@ -12,6 +11,9 @@
 #include <string.h>
 
 namespace TG101 {
+
+// (9.4 MHz)/224
+const double Reverb::mNativeSampleRate = 41964.285714285714;
 
 // Delay 1
 const unsigned short Reverb::mMaxDelayTbl[9] =
@@ -228,7 +230,7 @@ void Reverb::SetSampleRate(const double sampleRate)
 {
 	mReverbType = -1;
 
-	const double ratio = sampleRate / WaveTbl::GetNativeSampleRate();
+	const double ratio = sampleRate / mNativeSampleRate;
 	mSampleRatio = ratio;
 
 	int size = DelayLength(4, ratio);
@@ -766,7 +768,7 @@ void Reverb::ExtractIR(const char* const filename, int maxLen)
 
 	if (maxLen <= 0)
 	{
-		const double sampleRate = WaveTbl::GetNativeSampleRate() * mSampleRatio;
+		const double sampleRate = mNativeSampleRate * mSampleRatio;
 		maxLen = (int)ceil(20.0 * sampleRate);
 	}
 
