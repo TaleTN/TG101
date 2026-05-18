@@ -11,6 +11,7 @@
 #include <string.h>
 
 #ifndef NDEBUG
+	#include <stdio.h>
 	#include "WDL/heapbuf.h"
 #endif
 
