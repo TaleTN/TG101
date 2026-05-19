@@ -387,13 +387,13 @@ void Engine::Reset()
 		mWaveGen[i].Reset();
 	}
 
-	mReverb.Reset();
-
 	do
 	{
 		ProcessReverbState();
 	}
 	while (mReverbState > kReverbStateIdle);
+
+	mReverb.Reset();
 
 	ResetTimers();
 	ResetWaveData();
