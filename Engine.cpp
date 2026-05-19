@@ -313,6 +313,7 @@ Engine::Engine()
 	mNoteOffTimer.Init();
 
 	mReverbState = kReverbStateInit;
+	mReverbOutputLevel = 0;
 
 	memset(mParamChange, 0, sizeof(mParamChange));
 }
