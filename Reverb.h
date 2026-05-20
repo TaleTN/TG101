@@ -43,7 +43,7 @@ private:
 		int mTap[2];
 
 		float mFeedback, mGain;
-		double WDL_FIXALIGN mState;
+		double WDL_FIXALIGN mFilterState;
 	}
 	WDL_FIXALIGN;
 

@@ -360,7 +360,7 @@ int Reverb::SetCombFilterType(int type, const double ratio)
 		mComb[i].mGain = mComb[i].mFeedback = 0.0f;
 		#endif
 
-		mComb[i].mState = 0.0;
+		mComb[i].mFilterState = 0.0;
 	}
 
 	return size;
@@ -459,7 +459,7 @@ void Reverb::Reset()
 	for (int i = 0; i < 4; ++i)
 	{
 		mComb[i].mDelay.mIdx = 0;
-		mComb[i].mState = 0.0;
+		mComb[i].mFilterState = 0.0;
 	}
 
 	mOutputDiff[0].mIdx = 0;
@@ -757,7 +757,7 @@ float* Reverb::ProcessCombFilter(const float input, float output[2], CombFilter*
 	const float gain = comb->mGain;
 
 	const float x = buf[idx] * feedback;
-	const float y = ProcessLowPassFilter(x, &comb->mState, damp);
+	const float y = ProcessLowPassFilter(x, &comb->mFilterState, damp);
 
 	buf[idx] = input * gain + y;
 	comb->mDelay.mIdx = ++idx < len ? idx : 0;
