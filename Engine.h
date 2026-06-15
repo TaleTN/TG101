@@ -415,6 +415,7 @@ private:
 		unsigned char mFineTuneMSB, mFineTuneLSB;
 
 		unsigned char mPortaNote, mVoiceIdx;
+		unsigned char mVoiceBank[2];
 	};
 
 	struct MonoData

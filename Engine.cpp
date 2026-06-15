@@ -133,8 +133,11 @@ const unsigned char Engine::mReverbTimeOffsetTbl[3][4] =
 	{ 21, 25, 33, 36 }  // Plate
 };
 
+static const int kSystemSize =
+	sizeof(System) + sizeof(MultiCommon);
+
 const int Engine::kStateSize =
-	sizeof(System) + sizeof(MultiCommon) +
+	kSystemSize +
 	kNumParts * sizeof(MultiPart) +
 	kNumInternalVoices * sizeof(VoiceCommon) +
 	kNumDrumNotes * sizeof(DrumSetup);
@@ -2606,7 +2609,8 @@ const char* Engine::LoadProgram(const int partNo, const int prog, int* const pBa
 
 	if (partNo != kPartDrums)
 	{
-		bank = mFirmware.GetVoiceBankTbl()->GetVoiceBankIdx(multiPart->GetVoiceBank());
+		const int voiceBank = multiPart->GetVoiceBank();
+		bank = mFirmware.GetVoiceBankTbl()->GetVoiceBankIdx(voiceBank);
 
 		const int ofs = partNo >= 10;
 		bank += bank == kVoiceBankCM64Parts1To9 ? ofs : 0;
@@ -2634,6 +2638,9 @@ const char* Engine::LoadProgram(const int partNo, const int prog, int* const pBa
 			partData->mVoice = voice;
 			partData->mVoiceIdx = voiceIdx;
 
+			partData->mVoiceBank[0] = voiceBank;
+			partData->mVoiceBank[1] = prog;
+
 			multiPart->SetProgram(prog);
 			name = voice->GetName();
 		}
@@ -2652,6 +2659,8 @@ const char* Engine::LoadProgram(const int partNo, const int prog, int* const pBa
 
 			partData->mDrumKit = drumKit;
 			// partData->mVoiceIdx = drumKitIdx;
+
+			partData->mVoiceBank[1] = prog;
 
 			multiPart->SetProgram(prog);
 			name = mFirmware.LookupDrumKitName(drumKitIdx, prog);
@@ -3098,6 +3107,7 @@ void Engine::ResetPartData(const bool paramChange)
 		partData->mRegParamLSB = 0xFF;
 		partData->mFineTuneMSB = 0xFF;
 		partData->mPortaNote = kNoteMiddleC;
+		partData->mVoiceBank[0] = 56;
 	}
 
 	for (int i = 0; i < kNumParts; ++i)
@@ -3165,6 +3175,9 @@ void Engine::LoadDefaultPrograms(const bool paramChange)
 	mPartData[kPartDrums].mDrumKit = drumKit;
 	// mPartData[kPartDrums].mVoiceIdx = drumKitIdx;
 
+	assert(drumKitIdx == kDrumKitStandard);
+	mPartData[kPartDrums].mVoiceBank[1] = 0;
+
 	static const int bank = kVoiceBankGeneralMidi, prog = kProgramGrandPno;
 	const int voiceIdx = mFirmware.GetVoiceBank(bank)->GetVoiceIdx(prog);
 
@@ -3172,8 +3185,13 @@ void Engine::LoadDefaultPrograms(const bool paramChange)
 
 	for (int i = 1; i < kNumParts; ++i)
 	{
-		mPartData[i].mVoice = defaultVoice;
-		mPartData[i].mVoiceIdx = voiceIdx;
+		PartData* const partData = &mPartData[i];
+
+		partData->mVoice = defaultVoice;
+		partData->mVoiceIdx = voiceIdx;
+
+		partData->mVoiceBank[0] = 56;
+		partData->mVoiceBank[1] = prog;
 	}
 
 	LoadDrumKit(drumKitIdx, drumKit);
@@ -4323,6 +4341,17 @@ int Engine::SerializeState(void* const buf, const int bufSize)
 
 	assert(mDrumSetup[kNumDrumNotes].mBuf - mSystem.mBuf == kStateSize);
 	memcpy(buf, mSystem.mBuf, kStateSize);
+
+	assert(mMultiPart[0].mBuf - mSystem.mBuf == kSystemSize);
+	unsigned char* ptr = (unsigned char*)buf + kSystemSize;
+
+	ptr[1] = mPartData[kPartDrums].mVoiceBank[1];
+
+	for (int i = 1; i < kNumParts; ++i)
+	{
+		ptr += sizeof(MultiPart);
+		memcpy(ptr, mPartData[i].mVoiceBank, 2);
+	}
 
 	return kStateSize;
 }
