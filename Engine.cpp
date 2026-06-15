@@ -4359,7 +4359,7 @@ int Engine::UnserializeState(const void* const buf, const int bufSize, const boo
 		int bank;
 
 		const char* const name = LoadProgram(i, prog, &bank);
-		if (i != partNo) continue;
+		if (!(i == partNo && name)) continue;
 
 		static const int mode = kModeGeneralMidi;
 		SetParamChange(kParamUnserializeState, mode);
