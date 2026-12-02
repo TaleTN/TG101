@@ -218,7 +218,8 @@ public:
 		return &mMultiPart[(unsigned int)partNo];
 	}
 
-	void SetPartProgram(int partNo, int bank, int prog);
+	void SetPartProgram(int partNo, int bank, int prog, bool paramChange = false);
+
 	void SetPartMidiChannel(int partNo, int midiCh);
 	void SetPartPolyMode(int partNo, bool mode);
 	void SetPartDetune(int partNo, int detune); /*

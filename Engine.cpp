@@ -3746,7 +3746,7 @@ void Engine::ParseMultiPartData(const int addr, const int partNo, const int data
 
 #undef ADDR
 
-void Engine::SetPartProgram(const int partNo, const int bank, const int prog)
+void Engine::SetPartProgram(const int partNo, int bank, const int prog, const bool paramChange)
 {
 	assert(GetStatus() == true);
 
@@ -3755,7 +3755,19 @@ void Engine::SetPartProgram(const int partNo, const int bank, const int prog)
 	multiPart->SetVoiceBank(bank);
 	multiPart->SetProgram(prog);
 
-	LoadProgram(partNo, prog);
+	const char* name = LoadProgram(partNo, prog, &bank);
+
+	name = paramChange ? name : NULL;
+	if (!name) return;
+
+	static const int mode = kModeGeneralMidi;
+	SetParamChange(kParamPartProgram, mode);
+
+	mParamChange[2] = partNo;
+	mParamChange[3] = bank;
+	mParamChange[4] = prog;
+
+	memcpy(&mParamChange[8], name, 8);
 }
 
 void Engine::SetPartMidiChannel(const int partNo, const int midiCh)
