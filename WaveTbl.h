@@ -1,4 +1,4 @@
-// Copyright (C) 2022-2025 Theo Niessink <theo@taletn.com>
+// Copyright (C) 2022-2026 Theo Niessink <theo@taletn.com>
 // This work is free. You can redistribute it and/or modify it under the
 // terms of the Do What The Fuck You Want To Public License, Version 2,
 // as published by Sam Hocevar. See http://www.wtfpl.net/ for more details.
@@ -195,7 +195,7 @@ private:
 	static const double mNativeSampleRate;
 	static const unsigned char mHash[];
 
-	static const int kFixLoopTblSize = 64;
+	static const int kFixLoopTblSize = 65;
 	static const unsigned short mFixLoopTbl[kFixLoopTblSize];
 }
 WDL_FIXALIGN;
