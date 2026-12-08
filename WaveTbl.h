@@ -195,7 +195,7 @@ private:
 	static const double mNativeSampleRate;
 	static const unsigned char mHash[];
 
-	static const int kFixLoopTblSize = 65;
+	static const int kFixLoopTblSize = 67;
 	static const unsigned short mFixLoopTbl[kFixLoopTblSize];
 }
 WDL_FIXALIGN;

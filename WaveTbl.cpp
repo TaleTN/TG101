@@ -44,6 +44,7 @@ const unsigned short WaveTbl::mFixLoopTbl[kFixLoopTblSize] =
 	52,  // Short Whistle
 	54,  // Cabasa
 	55,  // Maracas
+	57,  // Triangle
 	69,  // Taiko-Drum Low
 	185, // Open Hi-Hat
 	186, // Pedal Hi-Hat
@@ -66,6 +67,7 @@ const unsigned short WaveTbl::mFixLoopTbl[kFixLoopTblSize] =
 	304, // Analog Claves
 	305, // Castanets
 	308, // Concert BD
+	309, // Melodic Tom
 	320, // Analog Snare Drum
 	337, // Open Hi-Hat
 	338, // Acoustic Bass Drum
