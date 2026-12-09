@@ -1616,6 +1616,7 @@ void Engine::DrumNoteOn(const int note, int velocity)
 	const MultiPart* const multiPart = &mMultiPart[kPartDrums];
 
 	const DrumKit* const drumKit = partData->mDrumKit;
+	if (!drumKit) return;
 
 	const int soundIdx = drumKit->GetDrumSoundIdx(note);
 	if (soundIdx >= kDrumSoundOff) return;
@@ -2604,7 +2605,9 @@ const char* Engine::LoadProgram(const int partNo, const int prog, int* const pBa
 	PartData* const partData = &mPartData[(unsigned int)partNo];
 	MultiPart* const multiPart = &mMultiPart[(unsigned int)partNo];
 
-	const char* name = NULL;
+	static const char noName[8] = { 0 };
+	const char* name = noName;
+
 	int bank;
 
 	if (partNo != kPartDrums)
@@ -2650,21 +2653,21 @@ const char* Engine::LoadProgram(const int partNo, const int prog, int* const pBa
 		bank = kVoiceBankDrums;
 
 		const int drumKitIdx = mFirmware.GetDrumBank()->GetDrumKitIdx(prog);
-		const DrumKit* drumKit;
+		const DrumKit* drumKit = NULL;
 
 		if (drumKitIdx > kDrumKitNone)
 		{
 			drumKit = mFirmware.GetDrumKit(drumKitIdx);
 			LoadDrumKit(drumKitIdx, drumKit);
 
-			partData->mDrumKit = drumKit;
-			// partData->mVoiceIdx = drumKitIdx;
-
-			partData->mVoiceBank[1] = prog;
-
-			multiPart->SetProgram(prog);
 			name = mFirmware.LookupDrumKitName(drumKitIdx, prog);
 		}
+
+		partData->mDrumKit = drumKit;
+		// partData->mVoiceIdx = drumKitIdx;
+
+		partData->mVoiceBank[1] = prog;
+		multiPart->SetProgram(prog);
 	}
 
 	if (pBank) *pBank = bank;
