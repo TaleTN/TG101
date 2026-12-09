@@ -530,7 +530,7 @@ private:
 
 	void PartSoundOff(int partNo);
 
-	const char* LoadProgram(int partNo, int prog, int* pBank = NULL);
+	const char* LoadProgram(int partNo, int prog, unsigned char* pBank);
 
 	bool IsActivePart(int partNo) const;
 	void LoadDrumKit(int drumKitIdx, const DrumKit* drumKit);

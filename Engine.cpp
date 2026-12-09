@@ -1136,9 +1136,12 @@ void Engine::MonoNoteOff(const int partNo, const int note)
 
 	PartData* const partData = &mPartData[(unsigned int)partNo];
 
+	const VoiceCommon* const voice = partData->mVoice;
+	num = voice ? num : 0;
+
 	if (num)
 	{
-		const int mode = partData->mVoice->GetVoiceMode();
+		const int mode = voice->GetVoiceMode();
 		const int voiceIdx = partData->mVoiceIdx;
 
 		if (monoData->mVoiceIdx != voiceIdx)
@@ -1290,7 +1293,10 @@ void Engine::PolyNoteOn(const int partNo, const int note, const int velocity)
 {
 	assert(partNo >= 1 && partNo < kNumParts);
 
-	const int mode = mPartData[(unsigned int)partNo].mVoice->GetVoiceMode();
+	const VoiceCommon* const voice = mPartData[(unsigned int)partNo].mVoice;
+	if (!voice) return;
+
+	const int mode = voice->GetVoiceMode();
 	int skip = -1;
 
 	for (int i = 0; i <= mode; ++i)
@@ -1309,7 +1315,10 @@ void Engine::MonoNoteOn(const int partNo, const int note, const int velocity)
 	const int flags = partData->mFlags;
 	if (flags & kFlagHold1) Hold1NotesOff(partNo);
 
-	const int mode = partData->mVoice->GetVoiceMode();
+	const VoiceCommon* const voice = partData->mVoice;
+	if (!voice) return;
+
+	const int mode = voice->GetVoiceMode();
 	const int voiceIdx = partData->mVoiceIdx;
 
 	MonoData* const monoData = &mMonoData[(unsigned int)partNo];
@@ -2573,7 +2582,7 @@ void Engine::ProgramChange(const int midiCh, const int prog, const bool paramCha
 	const unsigned char* partList = mPartList[(unsigned int)midiCh];
 
 	const char* name = NULL;
-	int bank;
+	unsigned char bank[2];
 
 	for (;;)
 	{
@@ -2581,7 +2590,14 @@ void Engine::ProgramChange(const int midiCh, const int prog, const bool paramCha
 		if (partNo & 0x80) break;
 
 		mMultiPart[partNo].SetProgram(prog);
-		name = LoadProgram(partNo, prog, &bank);
+
+		unsigned char bk[2];
+		const char* const str = LoadProgram(partNo, prog, bk);
+
+		if (name) continue;
+
+		name = str;
+		memcpy(bank, bk, 2);
 	}
 
 	name = paramChange ? name : NULL;
@@ -2591,13 +2607,12 @@ void Engine::ProgramChange(const int midiCh, const int prog, const bool paramCha
 	SetParamChange(kParamProgramChange, mode);
 
 	mParamChange[2] = midiCh;
-	mParamChange[3] = bank;
-	mParamChange[4] = prog;
 
+	memcpy(&mParamChange[3], bank, 2);
 	memcpy(&mParamChange[8], name, 8);
 }
 
-const char* Engine::LoadProgram(const int partNo, const int prog, int* const pBank)
+const char* Engine::LoadProgram(const int partNo, int prog, unsigned char* const pBank)
 {
 	assert(partNo >= 0 && partNo < kNumParts);
 	assert(prog >= 0 && prog <= 127);
@@ -2618,35 +2633,42 @@ const char* Engine::LoadProgram(const int partNo, const int prog, int* const pBa
 		const int ofs = partNo >= 10;
 		bank += bank == kVoiceBankCM64Parts1To9 ? ofs : 0;
 
-		const int voiceIdx = mFirmware.GetVoiceBank(bank)->GetVoiceIdx(prog);
-		const VoiceCommon* voice;
+		static const int maxIntern = kNumInternalVoices - 1;
+		const int intern = wdl_min(prog, maxIntern);
 
-		if (voiceIdx < kNumVoices)
+		prog = bank == kVoiceBankInternal ? intern : prog;
+
+		const int voiceIdx = mFirmware.GetVoiceBank(bank)->GetVoiceIdx(prog);
+		const VoiceCommon* voice = NULL;
+
+		if (bank != kVoiceBankInternal)
 		{
-			if (bank != kVoiceBankInternal)
+			if (voiceIdx < kNumVoices)
 			{
 				voice = mFirmware.GetVoice(voiceIdx);
+				name = voice->GetName();
 			}
-			else
-			{
-				assert(voiceIdx >= 0 && voiceIdx < kNumInternalVoices);
-				voice = &mVoiceMem[voiceIdx & 63];
-			}
+		}
+		else
+		{
+			assert(voiceIdx >= 0 && voiceIdx < kNumInternalVoices);
 
-			if (!IsActivePart(partNo))
-			{
-				partData->mPortaTime = voice->GetPortamentoTime();
-			}
-
-			partData->mVoice = voice;
-			partData->mVoiceIdx = voiceIdx;
-
-			partData->mVoiceBank[0] = voiceBank;
-			partData->mVoiceBank[1] = prog;
-
-			multiPart->SetProgram(prog);
+			voice = &mVoiceMem[voiceIdx & 63];
 			name = voice->GetName();
 		}
+
+		if (!IsActivePart(partNo) && voice)
+		{
+			partData->mPortaTime = voice->GetPortamentoTime();
+		}
+
+		partData->mVoice = voice;
+		partData->mVoiceIdx = voiceIdx;
+
+		partData->mVoiceBank[0] = voiceBank;
+		partData->mVoiceBank[1] = prog;
+
+		multiPart->SetProgram(prog);
 	}
 	else
 	{
@@ -2670,7 +2692,9 @@ const char* Engine::LoadProgram(const int partNo, const int prog, int* const pBa
 		multiPart->SetProgram(prog);
 	}
 
-	if (pBank) *pBank = bank;
+	pBank[0] = bank;
+	pBank[1] = prog;
+
 	return name;
 }
 
@@ -3524,23 +3548,22 @@ void Engine::ParseMultiPartData(const int addr, const int partNo, const int data
 
 		case ADDR(0x00, 0x01):
 		{
-			int bank = mSysExData[1];
+			const int bank = mSysExData[1];
 			mSysExData[1] = 0xFF;
 
 			if (bank & 0x80) break;
 
 			multiPart->SetProgram(data);
 
-			const char* const name = LoadProgram(partNo, data, &bank);
-			if (!name) break;
+			unsigned char bk[2];
+			const char* const name = LoadProgram(partNo, data, bk);
 
 			static const int mode = kModeGeneralMidi;
 			SetParamChange(kParamPartProgram, mode);
 
 			mParamChange[2] = partNo;
-			mParamChange[3] = bank;
-			mParamChange[4] = data;
 
+			memcpy(&mParamChange[3], bk, 2);
 			memcpy(&mParamChange[8], name, 8);
 			break;
 		}
@@ -3749,7 +3772,7 @@ void Engine::ParseMultiPartData(const int addr, const int partNo, const int data
 
 #undef ADDR
 
-void Engine::SetPartProgram(const int partNo, int bank, const int prog, const bool paramChange)
+void Engine::SetPartProgram(const int partNo, const int bank, const int prog, const bool paramChange)
 {
 	assert(GetStatus() == true);
 
@@ -3758,18 +3781,17 @@ void Engine::SetPartProgram(const int partNo, int bank, const int prog, const bo
 	multiPart->SetVoiceBank(bank);
 	multiPart->SetProgram(prog);
 
-	const char* name = LoadProgram(partNo, prog, &bank);
+	unsigned char bk[2];
+	const char* const name = LoadProgram(partNo, prog, bk);
 
-	name = paramChange ? name : NULL;
-	if (!name) return;
+	if (!paramChange) return;
 
 	static const int mode = kModeGeneralMidi;
 	SetParamChange(kParamPartProgram, mode);
 
 	mParamChange[2] = partNo;
-	mParamChange[3] = bank;
-	mParamChange[4] = prog;
 
+	memcpy(&mParamChange[3], bk, 2);
 	memcpy(&mParamChange[8], name, 8);
 }
 
@@ -4400,18 +4422,18 @@ int Engine::UnserializeState(const void* const buf, const int bufSize, const boo
 		memset(monoData->mAlloc, 0xFF, 2);
 
 		const int prog = mMultiPart[i].GetProgram();
-		int bank;
 
-		const char* const name = LoadProgram(i, prog, &bank);
-		if (!(i == partNo && name)) continue;
+		unsigned char bank[2];
+		const char* const name = LoadProgram(i, prog, bank);
+
+		if (i != partNo) continue;
 
 		static const int mode = kModeGeneralMidi;
 		SetParamChange(kParamUnserializeState, mode);
 
 		mParamChange[2] = partNo;
-		mParamChange[3] = bank;
-		mParamChange[4] = prog;
 
+		memcpy(&mParamChange[3], bank, 2);
 		memcpy(&mParamChange[8], name, 8);
 	}
 
