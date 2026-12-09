@@ -1,4 +1,4 @@
-// Copyright (C) 2022-2025 Theo Niessink <theo@taletn.com>
+// Copyright (C) 2022-2026 Theo Niessink <theo@taletn.com>
 // This work is free. You can redistribute it and/or modify it under the
 // terms of the Do What The Fuck You Want To Public License, Version 2,
 // as published by Sam Hocevar. See http://www.wtfpl.net/ for more details.
@@ -251,7 +251,7 @@ const char* Firmware::LookupDrumKitName(EDrumKitIdx idx, const int prog) const
 	assert(idx >= 0 && idx < kNumDrumKits);
 
 	static const int jazz = kNumDrumKits;
-	idx = prog == 32 ? jazz : idx;
+	idx = (unsigned int)(prog - 32) < 8 ? jazz : idx;
 
 	static const unsigned int noName = kNumDrumKitNames - 1;
 	idx = wdl_min((unsigned int)idx, noName);
